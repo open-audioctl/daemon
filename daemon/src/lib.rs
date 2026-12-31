@@ -36,9 +36,14 @@ fn session_locale_from(read_var: impl Fn(&str) -> Option<String>) -> String {
     }
 
     let message_locale = non_empty("LC_MESSAGES").or_else(|| non_empty("LANG"));
-    if !matches!(message_locale.as_deref().map(str::trim), Some("C" | "POSIX"))
-        && let Some(languages) = non_empty("LANGUAGE")
-        && let Some(first) = languages.split(':').map(str::trim).find(|tag| !tag.is_empty())
+    if !matches!(
+        message_locale.as_deref().map(str::trim),
+        Some("C" | "POSIX")
+    ) && let Some(languages) = non_empty("LANGUAGE")
+        && let Some(first) = languages
+            .split(':')
+            .map(str::trim)
+            .find(|tag| !tag.is_empty())
     {
         return first.to_owned();
     }

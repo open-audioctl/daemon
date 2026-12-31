@@ -2,6 +2,17 @@
 
 This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] - 2026-12-31
+
+### Fixed
+- Formatting (`rustfmt`) and release version metadata (`Cargo.toml`, `PKGBUILD`, `CHANGELOG.md`).
+
+## [1.1.0] - 2026-12-31
+
+### Added
+- 15-language localization catalogs (`en`, `ru`, `zh-CN`, `zh-TW`, `ja`, `ko`, `ar`, `es`, `fr`, `de`, `pt`, `it`, `tr`, `pl`, `uk`) for `system.audio`.
+- `LANGUAGE` environment variable precedence in session locale resolution for daemon and CLI.
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

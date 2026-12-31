@@ -349,7 +349,11 @@ mod tests {
             ("ar_SA.UTF-8", "ar"),
             ("ru_RU.UTF-8", "ru"),
         ] {
-            assert_eq!(resolve(&Locale::parse(linux)).locale_tag(), expected, "{linux}");
+            assert_eq!(
+                resolve(&Locale::parse(linux)).locale_tag(),
+                expected,
+                "{linux}"
+            );
         }
     }
 
