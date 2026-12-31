@@ -15,6 +15,7 @@ use open_audioctl_contract::{
     DBUS_SERVICE_NAME, DeviceSnapshot, SectionSnapshot,
 };
 use open_audioctl_daemon::device::device_object_path;
+use open_audioctl_daemon::session_locale;
 use serde::Serialize;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, Proxy};
@@ -342,19 +343,6 @@ fn print_usage() {
          open-audioctl models [--json]\n  \
          open-audioctl mode-dry-run <DRIVER> [MODEL] <MODE> [LEVEL] [--json]"
     );
-}
-
-fn session_locale() -> String {
-    std::env::var("LC_ALL")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            std::env::var("LC_MESSAGES")
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-        })
-        .or_else(|| std::env::var("LANG").ok().filter(|s| !s.trim().is_empty()))
-        .unwrap_or_else(|| "en".to_owned())
 }
 
 fn main() -> ExitCode {

@@ -4,142 +4,35 @@ use std::sync::LazyLock;
 
 use open_audioctl_contract::{ConfirmPrompt, Locale, LocaleCatalog, ResolvedCatalog, Severity};
 
-const EN_JSON: &str = r#"{
-  "section.audio.title": "PC Audio",
-  "section.audio.subtitle": "Profile, codec, and sample format",
-  "group.stream.title": "Audio Stream",
-  "group.details.title": "Stream Details",
-  "control.profile.label": "PC audio profile",
-  "control.profile.unavailable": "PipeWire audio card not found",
-  "control.ldac.label": "LDAC quality (current stream)",
-  "control.ldac.hint": "LDAC stream bitrate: HQ (990 kbps), SQ (660 kbps), MQ (330 kbps), or automatic.",
-  "control.codec.label": "Active codec",
-  "control.sample_rate.label": "Sample rate",
-  "control.sample_format.label": "Sample format",
-  "ldac.auto": "Auto",
-  "ldac.hq": "High (HQ)",
-  "ldac.sq": "Standard (SQ)",
-  "ldac.mq": "Mobile (MQ)",
-  "ldac.hint.auto": "Automatic bitrate adaptation based on signal quality",
-  "ldac.hint.hq": "990 kbps · maximum detail, sensitive to interference",
-  "ldac.hint.sq": "660 kbps · balance of quality and stability",
-  "ldac.hint.mq": "330 kbps · stable connection, lower detail",
-  "profile.prefix.duplex": "Duplex",
-  "profile.prefix.mic": "Microphone",
-  "profile.prefix.headset": "Headset",
-  "profile.prefix.music": "Music",
-  "hint.codec.ldac": "Best quality (up to 990 kbps, Hi-Res) · higher battery use",
-  "hint.codec.sbc_xq": "Great sound (~500 kbps) · more stable than LDAC, low latency",
-  "hint.codec.aac": "Good sound (~256 kbps) · balanced quality and battery",
-  "hint.codec.sbc": "Baseline sound (~328 kbps) · maximum compatibility",
-  "hint.codec.lc3_duplex": "LE Audio (stereo + microphone) · clear audio without HFP degradation",
-  "hint.codec.lc3_source": "LE Audio · microphone only",
-  "hint.codec.lc3": "LE Audio · low latency and low power, good sound",
-  "hint.codec.aptx_hd": "High quality (576 kbps, 24-bit) · more stable than LDAC",
-  "hint.codec.aptx_ll": "Minimal latency (~40 ms) · for games and video",
-  "hint.codec.aptx_adaptive": "Adaptive bitrate · balance of quality and low latency",
-  "hint.codec.aptx": "Good sound (352 kbps) · cleaner than baseline SBC",
-  "hint.codec.msbc": "Microphone active (16 kHz speech) · for calls, lower music quality",
-  "hint.codec.cvsd": "Microphone active (8 kHz speech) · legacy call profile",
-  "hint.codec.opus": "High quality and low latency",
-  "hint.codec.faststream": "Stereo + microphone with low latency",
-  "hint.profile.off": "Audio output through this device is disabled",
-  "confirm.hfp.text": "Switching to Headset (HFP/HSP) activates the microphone and lowers music playback quality.",
-  "confirm.hfp.ok": "Switch profile",
-  "confirm.hfp.cancel": "Cancel",
-  "metric.battery.short": "Bat",
-  "metric.battery.label": "Battery",
-  "metric.battery.charging": "charging",
-  "metric.battery.cached": "last known",
-  "metric.battery.unavailable": "unavailable",
-  "metric.battery_left.short": "L",
-  "metric.battery_left.label": "Left earbud",
-  "metric.battery_right.short": "R",
-  "metric.battery_right.label": "Right earbud",
-  "metric.battery_case.short": "Case",
-  "metric.battery_case.label": "Charging case",
-  "notice.disputed.prefix": "Endpoint conflict detected between drivers",
-  "notice.disputed.suffix": "Writes are disabled until the conflict is resolved.",
-  "notice.driver_degraded": "Driver stopped unexpectedly. Refresh devices to reconnect.",
-  "notice.system_only": "No vendor driver is installed for this device. System audio controls remain available.",
-  "unit.khz": "kHz",
-  "unit.hz": "Hz"
-}"#;
-
-const RU_JSON: &str = r#"{
-  "section.audio.title": "Аудио ПК",
-  "section.audio.subtitle": "Профиль, кодек и формат потока",
-  "group.stream.title": "Аудиопоток",
-  "group.details.title": "Параметры потока",
-  "control.profile.label": "Аудиопрофиль ПК",
-  "control.profile.unavailable": "Устройство PipeWire не найдено",
-  "control.ldac.label": "Качество LDAC (текущий поток)",
-  "control.ldac.hint": "Битрейт аудиопотока LDAC: HQ (990 кбит/с), SQ (660 кбит/с), MQ (330 кбит/с) или автоподбор.",
-  "control.codec.label": "Активный кодек",
-  "control.sample_rate.label": "Частота дискретизации",
-  "control.sample_format.label": "Формат сэмплов",
-  "ldac.auto": "Авто",
-  "ldac.hq": "Высокое (HQ)",
-  "ldac.sq": "Стандартное (SQ)",
-  "ldac.mq": "Мобильное (MQ)",
-  "ldac.hint.auto": "Автоподбор битрейта под качество сигнала",
-  "ldac.hint.hq": "990 кбит/с · максимум деталей, чувствителен к помехам",
-  "ldac.hint.sq": "660 кбит/с · оптимум качества и стабильности",
-  "ldac.hint.mq": "330 кбит/с · стабильная связь, проще по деталям",
-  "profile.prefix.duplex": "Дуплекс",
-  "profile.prefix.mic": "Микрофон",
-  "profile.prefix.headset": "Гарнитура",
-  "profile.prefix.music": "Музыка",
-  "hint.codec.ldac": "Лучший звук (до 990 кбит/с, Hi-Res) · выше расход батареи",
-  "hint.codec.sbc_xq": "Отличный звук (~500 кбит/с) · стабильнее LDAC, малая задержка",
-  "hint.codec.aac": "Хороший звук (~256 кбит/с) · баланс качества и батареи",
-  "hint.codec.sbc": "Базовый звук (~328 кбит/с) · проще по высоким, макс. совместимость",
-  "hint.codec.lc3_duplex": "LE Audio (стерео + микрофон) · чистый звук без просадки HFP",
-  "hint.codec.lc3_source": "LE Audio · только микрофон",
-  "hint.codec.lc3": "LE Audio · низкая задержка и расход батареи, хороший звук",
-  "hint.codec.aptx_hd": "Высокое качество (576 кбит/с, 24-бит) · стабильнее LDAC",
-  "hint.codec.aptx_ll": "Минимальная задержка (~40 мс) · для игр и видео",
-  "hint.codec.aptx_adaptive": "Адаптивный битрейт · баланс качества и низкой задержки",
-  "hint.codec.aptx": "Хороший звук (352 кбит/с) · чище базового SBC",
-  "hint.codec.msbc": "Микрофон активен (речь 16 кГц) · для звонков, музыка хуже",
-  "hint.codec.cvsd": "Микрофон активен (речь 8 кГц) · старый стандарт для звонков",
-  "hint.codec.opus": "Высокое качество и низкая задержка",
-  "hint.codec.faststream": "Стерео + микрофон с низкой задержкой",
-  "hint.profile.off": "Вывод звука через устройство отключён",
-  "confirm.hfp.text": "Переключение на профиль гарнитуры (HFP/HSP) активирует микрофон и снизит качество музыки.",
-  "confirm.hfp.ok": "Переключить профиль",
-  "confirm.hfp.cancel": "Отмена",
-  "metric.battery.short": "Заряд",
-  "metric.battery.label": "Батарея",
-  "metric.battery.charging": "заряжается",
-  "metric.battery.cached": "последнее известное",
-  "metric.battery.unavailable": "нет данных",
-  "metric.battery_left.short": "Л",
-  "metric.battery_left.label": "Левый наушник",
-  "metric.battery_right.short": "П",
-  "metric.battery_right.label": "Правый наушник",
-  "metric.battery_case.short": "Кейс",
-  "metric.battery_case.label": "Зарядный кейс",
-  "notice.disputed.prefix": "Обнаружен конфликт конечной точки между драйверами",
-  "notice.disputed.suffix": "Запись отключена до устранения конфликта.",
-  "notice.driver_degraded": "Драйвер устройства неожиданно остановился. Обновите список устройств для переподключения.",
-  "notice.system_only": "Драйвер производителя для этого устройства не установлен. Доступны системные настройки аудио.",
-  "unit.khz": "кГц",
-  "unit.hz": "Гц"
-}"#;
+const LOCALES: [(&str, &str); 15] = [
+    ("en", include_str!("../../i18n/en.json")),
+    ("ru", include_str!("../../i18n/ru.json")),
+    ("zh-CN", include_str!("../../i18n/zh-CN.json")),
+    ("zh-TW", include_str!("../../i18n/zh-TW.json")),
+    ("ja", include_str!("../../i18n/ja.json")),
+    ("ko", include_str!("../../i18n/ko.json")),
+    ("ar", include_str!("../../i18n/ar.json")),
+    ("es", include_str!("../../i18n/es.json")),
+    ("fr", include_str!("../../i18n/fr.json")),
+    ("de", include_str!("../../i18n/de.json")),
+    ("pt", include_str!("../../i18n/pt.json")),
+    ("it", include_str!("../../i18n/it.json")),
+    ("tr", include_str!("../../i18n/tr.json")),
+    ("pl", include_str!("../../i18n/pl.json")),
+    ("uk", include_str!("../../i18n/uk.json")),
+];
 
 static CATALOG: LazyLock<LocaleCatalog> = LazyLock::new(|| {
     let mut cat = LocaleCatalog::new();
-    if let Err(err) = cat.insert_json("en", EN_JSON) {
-        eprintln!("open-audioctld: invalid embedded en catalog: {err}");
-    }
-    if let Err(err) = cat.insert_json("ru", RU_JSON) {
-        eprintln!("open-audioctld: invalid embedded ru catalog: {err}");
+    for (tag, json) in LOCALES {
+        if let Err(err) = cat.insert_json(tag, json) {
+            eprintln!("open-audioctld: invalid embedded {tag} catalog: {err}");
+        }
     }
     cat
 });
 
-/// Access the embedded `system.audio` translation catalog (`en` + `ru`).
+/// Access the embedded `system.audio` translation catalog.
 #[must_use]
 pub fn catalog() -> &'static LocaleCatalog {
     &CATALOG
@@ -439,10 +332,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn system_audio_catalog_is_complete_for_en_and_ru() {
+    fn system_audio_catalog_is_complete() {
+        assert_eq!(catalog().locales().len(), 15);
         catalog()
             .validate_completeness()
-            .expect("en and ru catalogs match key-for-key");
+            .expect("all catalogs match the English keys");
+    }
+
+    #[test]
+    fn system_audio_resolves_linux_locale_names() {
+        for (linux, expected) in [
+            ("zh_CN.UTF-8", "zh-CN"),
+            ("zh_TW.UTF-8", "zh-TW"),
+            ("ja_JP.UTF-8", "ja"),
+            ("ko_KR.UTF-8", "ko"),
+            ("ar_SA.UTF-8", "ar"),
+            ("ru_RU.UTF-8", "ru"),
+        ] {
+            assert_eq!(resolve(&Locale::parse(linux)).locale_tag(), expected, "{linux}");
+        }
     }
 
     #[test]

@@ -631,15 +631,9 @@ fn apply_overview_audio_overlay(
 }
 
 fn parse_request_locale(raw: &str) -> Locale {
-    let session_fallback = std::env::var("LC_ALL")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            std::env::var("LC_MESSAGES")
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-        })
-        .or_else(|| std::env::var("LANG").ok().filter(|s| !s.trim().is_empty()))
-        .unwrap_or_else(|| "en".to_owned());
-    Locale::parse_or_session(raw, &session_fallback)
+    if raw.trim().is_empty() {
+        Locale::parse(&crate::session_locale())
+    } else {
+        Locale::parse(raw)
+    }
 }
