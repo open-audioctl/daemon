@@ -1,0 +1,151 @@
+[
+  {
+    "id": 100,
+    "type": "PipeWire:Interface:Device",
+    "info": {
+      "props": {
+        "api.bluez5.address": "10:20:30:40:50:60",
+        "device.name": "bluez_card.10_20_30_40_50_60",
+        "device.description": "WH-1000XM6"
+      },
+      "params": {
+        "Profile": [
+          {
+            "index": 1,
+            "name": "a2dp-sink-ldac",
+            "description": "High Fidelity Playback (A2DP Sink, codec LDAC)",
+            "available": "yes"
+          }
+        ],
+        "EnumProfile": [
+          {
+            "index": 1,
+            "name": "a2dp-sink-ldac",
+            "description": "High Fidelity Playback (A2DP Sink, codec LDAC)",
+            "available": "yes"
+          },
+          {
+            "index": 2,
+            "name": "a2dp-sink-sbc_xq",
+            "description": "High Fidelity Playback (A2DP Sink, codec SBC-XQ)",
+            "available": "yes"
+          },
+          {
+            "index": 3,
+            "name": "headset-head-unit",
+            "description": "Handsfree (HFP)",
+            "available": "yes"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 101,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "props": {
+        "device.id": 100,
+        "media.class": "Audio/Sink",
+        "node.name": "bluez_output.10_20_30_40_50_60.1",
+        "object.serial": 1001,
+        "api.bluez5.codec": "ldac",
+        "audio.rate": 96000,
+        "audio.format": "F32LE"
+      },
+      "params": {
+        "Props": [
+          {
+            "bluez5.a2dp.ldac.quality": "hq"
+          }
+        ],
+        "PropInfo": [
+          {
+            "id": "bluez5.a2dp.ldac.quality",
+            "type": {
+              "default": "auto",
+              "alt1": "hq",
+              "alt2": "sq",
+              "alt3": "mq",
+              "alt4": "auto"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 200,
+    "type": "PipeWire:Interface:Device",
+    "info": {
+      "props": {
+        "device.vendor.id": "0x1532",
+        "device.product.id": "0x0a61",
+        "device.serial": "fixture01",
+        "device.name": "alsa_card.usb-Razer_Hammerhead_V3_HyperSpeed-00",
+        "device.description": "Razer Hammerhead V3 HyperSpeed"
+      },
+      "params": {
+        "Profile": [
+          {
+            "index": 1,
+            "name": "output:analog-stereo+input:mono-fallback",
+            "description": "Analog Stereo Output + Mono Input",
+            "available": "yes"
+          }
+        ],
+        "EnumProfile": [
+          {
+            "index": 1,
+            "name": "output:analog-stereo+input:mono-fallback",
+            "description": "Analog Stereo Output + Mono Input",
+            "available": "yes",
+            "classes": [["Audio/Sink", 1], ["Audio/Source", 1]]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 201,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "state": "idle",
+      "props": {
+        "device.id": 200,
+        "media.class": "Audio/Sink",
+        "node.name": "alsa_output.usb-Razer_Hammerhead_V3_HyperSpeed-00.analog-stereo",
+        "object.serial": 2001
+      },
+      "params": {
+        "Format": [
+          {
+            "rate": 48000,
+            "format": "S16LE"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 202,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "state": "idle",
+      "props": {
+        "device.id": 200,
+        "media.class": "Audio/Source",
+        "node.name": "alsa_input.usb-Razer_Hammerhead_V3_HyperSpeed-00.mono-fallback",
+        "object.serial": 2002
+      },
+      "params": {
+        "Format": [
+          {
+            "rate": 48000,
+            "format": "S16LE"
+          }
+        ]
+      }
+    }
+  }
+]

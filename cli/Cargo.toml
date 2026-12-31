@@ -1,0 +1,29 @@
+[package]
+name = "open-audioctl-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+readme = "../README.md"
+keywords = ["audio", "bluetooth", "cli", "dbus"]
+categories = ["command-line-utilities"]
+repository.workspace = true
+description = "Command-line client for open-audioctl"
+
+[[bin]]
+name = "open-audioctl"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+open-audioctl-contract.workspace = true
+open-audioctl-daemon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+open-audioctl-conformance.workspace = true

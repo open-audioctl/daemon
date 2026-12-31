@@ -1,0 +1,45 @@
+[
+  {
+    "endpointId": "usb_control:1532:0a61:fixture01:if0",
+    "transport": {
+      "kind": "usb_control",
+      "address": "usb:1532:0a61",
+      "vid": 5426,
+      "pid": 2657,
+      "serial": "fixture01",
+      "sysfsPort": "1-2.1",
+      "interfaceNumber": 0,
+      "product": "Razer Hammerhead V3 HyperSpeed"
+    }
+  },
+  {
+    "endpointId": "usb_hid:1234:5678:example01:if3",
+    "transport": {
+      "kind": "usb_hid",
+      "address": "usb:1234:5678",
+      "vid": 4660,
+      "pid": 22136,
+      "serial": "example01",
+      "sysfsPort": "1-3.1",
+      "interfaceNumber": 3,
+      "usagePages": [65280],
+      "product": "Example Studio USB Mic",
+      "path": "/dev/null"
+    }
+  },
+  {
+    "endpointId": "usb_hid:1234:5678:example02:if2",
+    "transport": {
+      "kind": "usb_hid",
+      "address": "usb:1234:5678",
+      "vid": 4660,
+      "pid": 22136,
+      "serial": "example02",
+      "sysfsPort": "1-3.2",
+      "interfaceNumber": 2,
+      "usagePages": [65280],
+      "product": "Example Studio USB Mic Wrong Interface",
+      "path": "/dev/null"
+    }
+  }
+]

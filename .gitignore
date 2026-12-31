@@ -1,0 +1,6 @@
+/target
+/.cargo/config.toml
+/.cargo/config.toml.bak-*
+/vendor
+__pycache__/
+*.pyc

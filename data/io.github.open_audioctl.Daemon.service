@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.open_audioctl.Daemon
+Exec=/usr/bin/open-audioctld
+SystemdService=open-audioctld.service

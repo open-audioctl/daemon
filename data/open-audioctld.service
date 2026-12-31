@@ -1,0 +1,13 @@
+[Unit]
+Description=open-audioctl audio device session daemon
+Documentation=file:/usr/share/doc/open-audioctl/README.md
+
+[Service]
+Type=dbus
+BusName=io.github.open_audioctl.Daemon
+ExecStart=/usr/bin/open-audioctld
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=default.target

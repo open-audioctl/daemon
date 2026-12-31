@@ -1,0 +1,38 @@
+[package]
+name = "open-audioctl-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+readme = "../README.md"
+keywords = ["audio", "bluetooth", "dbus", "linux"]
+categories = ["multimedia::audio", "os::linux-apis"]
+
+repository.workspace = true
+description = "Vendor-agnostic session daemon and built-in system.audio provider for open-audioctl"
+
+[lib]
+name = "open_audioctl_daemon"
+path = "src/lib.rs"
+
+[[bin]]
+name = "open-audioctld"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+open-audioctl-contract.workspace = true
+open-audioctl-transport.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+toml.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+open-audioctl-conformance.workspace = true
+tokio = { version = "1", features = ["test-util"] }
