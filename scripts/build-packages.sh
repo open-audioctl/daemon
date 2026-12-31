@@ -256,7 +256,7 @@ PY
   (cd "$pkg_out" && makepkg --printsrcinfo > .SRCINFO)
 }
 
-PKGVER=$(python3 - "$CONTRACT_ROOT/Cargo.toml" "$ORG_ROOT/driver-common/Cargo.toml" <<'PY'
+SDK_VER=$(python3 - "$CONTRACT_ROOT/Cargo.toml" "$ORG_ROOT/driver-common/Cargo.toml" <<'PY'
 import sys, tomllib
 
 contract_doc = tomllib.loads(open(sys.argv[1], encoding="utf-8").read())
@@ -274,15 +274,51 @@ if dc_ver != ver:
 print(ver)
 PY
 )
-echo "==> Derived PKGVER=$PKGVER from contract/Cargo.toml"
+echo "==> Verified SDK_VER=$SDK_VER (contract + driver-common)"
 
-build_rust_package "daemon" "open-audioctl" "$PKGVER" 0
-build_rust_package "driver-sony" "open-audioctl-driver-sony" "$PKGVER" 1
-build_rust_package "driver-technics" "open-audioctl-driver-technics" "$PKGVER" 1
-build_rust_package "driver-razer" "open-audioctl-driver-razer" "$PKGVER" 1
-build_rust_package "driver-soundcore" "open-audioctl-driver-soundcore" "$PKGVER" 1
-build_rust_package "driver-template" "open-audioctl-driver-example" "$PKGVER" 1
-build_plasma_package "$PKGVER"
+read_rust_pkgver() {
+  local repo_name="$1"
+  python3 - "$ORG_ROOT/$repo_name/Cargo.toml" "$ORG_ROOT/$repo_name/packaging/PKGBUILD" "$repo_name" <<'PY'
+import re, sys, tomllib
+
+cargo_path, pkgbuild_path, repo_name = sys.argv[1:4]
+doc = tomllib.loads(open(cargo_path, encoding="utf-8").read())
+ver = doc.get("workspace", {}).get("package", {}).get("version") or doc.get("package", {}).get("version")
+if not isinstance(ver, str) or not ver.strip():
+    raise SystemExit(f"error: missing package version in {cargo_path}")
+m = re.search(r"(?m)^pkgver=(\S+)$", open(pkgbuild_path, encoding="utf-8").read())
+if not m or m.group(1) != ver:
+    raise SystemExit(
+        f"error: {repo_name}/packaging/PKGBUILD pkgver ({m.group(1) if m else None!r}) != Cargo.toml ({ver!r})"
+    )
+print(ver)
+PY
+}
+
+read_plasma_pkgver() {
+  python3 - "$ORG_ROOT/ui-plasma/plasmoid/metadata.json" "$ORG_ROOT/ui-plasma/packaging/PKGBUILD" <<'PY'
+import json, re, sys
+
+meta_path, pkgbuild_path = sys.argv[1:3]
+ver = json.loads(open(meta_path, encoding="utf-8").read()).get("KPlugin", {}).get("Version")
+if not isinstance(ver, str) or not ver.strip():
+    raise SystemExit(f"error: missing KPlugin.Version in {meta_path}")
+m = re.search(r"(?m)^pkgver=(\S+)$", open(pkgbuild_path, encoding="utf-8").read())
+if not m or m.group(1) != ver:
+    raise SystemExit(
+        f"error: ui-plasma/packaging/PKGBUILD pkgver ({m.group(1) if m else None!r}) != metadata.json ({ver!r})"
+    )
+print(ver)
+PY
+}
+
+build_rust_package "daemon" "open-audioctl" "$(read_rust_pkgver daemon)" 0
+build_rust_package "driver-sony" "open-audioctl-driver-sony" "$(read_rust_pkgver driver-sony)" 1
+build_rust_package "driver-technics" "open-audioctl-driver-technics" "$(read_rust_pkgver driver-technics)" 1
+build_rust_package "driver-razer" "open-audioctl-driver-razer" "$(read_rust_pkgver driver-razer)" 1
+build_rust_package "driver-soundcore" "open-audioctl-driver-soundcore" "$(read_rust_pkgver driver-soundcore)" 1
+build_rust_package "driver-template" "open-audioctl-driver-example" "$(read_rust_pkgver driver-template)" 1
+build_plasma_package "$(read_plasma_pkgver)"
 
 echo "==> All 7 package directories prepared in $OUT_DIR"
 ls -1 "$OUT_DIR"

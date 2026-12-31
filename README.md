@@ -30,8 +30,8 @@ The package installs `open-audioctld`, the `open-audioctl` CLI, the systemd user
 Download the `.deb` package for Ubuntu 24.04+ (and derivatives / Debian 13+) from [GitHub Releases](https://github.com/open-audioctl/daemon/releases/latest):
 
 ```bash
-curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.0.0/open-audioctl_1.0.0-1_amd64.deb
-sudo apt install ./open-audioctl_1.0.0-1_amd64.deb
+curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.1.2/open-audioctl_1.1.2-1_amd64.deb
+sudo apt install ./open-audioctl_1.1.2-1_amd64.deb
 systemctl --user enable --now open-audioctld.service
 ```
 
