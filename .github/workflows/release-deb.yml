@@ -1,0 +1,28 @@
+name: Release .deb
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach .deb to (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    uses: open-audioctl/.github/.github/workflows/release-deb.yml@main
+    with:
+      kind: daemon
+      pkg_name: open-audioctl
+      pkg_desc: "Vendor-agnostic audio device control daemon and CLI"
+      extra_depends: "dbus-user-session | dbus-x11, pipewire, pulseaudio-utils"
+      recommends: "bluez"
+      suggests: "open-audioctl-plasma, open-audioctl-driver-sony, open-audioctl-driver-technics, open-audioctl-driver-razer, open-audioctl-driver-soundcore"
+      release_tag: ${{ inputs.tag }}

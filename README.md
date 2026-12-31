@@ -25,6 +25,16 @@ open-audioctl show DEVICE_ID --json
 
 The package installs `open-audioctld`, the `open-audioctl` CLI, the systemd user unit, and the session D-Bus activation file. Drivers are hot-discovered from `/usr/share/open-audioctl/drivers/*.toml` without restarting the daemon.
 
+### Ubuntu / Debian (`.deb`)
+
+Download the `.deb` package for Ubuntu 24.04+ (and derivatives / Debian 13+) from [GitHub Releases](https://github.com/open-audioctl/daemon/releases/latest):
+
+```bash
+curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.0.0/open-audioctl_1.0.0-1_amd64.deb
+sudo apt install ./open-audioctl_1.0.0-1_amd64.deb
+systemctl --user enable --now open-audioctld.service
+```
+
 ### Local development install
 
 For a transactional user-local installation from locally built packages, run these commands from the repository root. Set `PACKAGE_OUTPUT_DIR` to the directory containing the built packages.
