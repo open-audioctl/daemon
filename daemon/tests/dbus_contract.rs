@@ -532,8 +532,28 @@ fn dbus_v1_full_lifecycle_schema_locales_confirm_and_conflicts() {
         fs::create_dir_all(&data_dir).expect("mkdir data");
         fs::create_dir_all(&state_dir).expect("mkdir state");
         fs::create_dir_all(&config_dir).expect("mkdir config");
+        let bus_conf = iso.join("session.conf");
+        fs::write(
+            &bus_conf,
+            "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n \
+             \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n\
+             <busconfig>\n\
+               <type>session</type>\n\
+               <listen>unix:tmpdir=/tmp</listen>\n\
+               <auth>EXTERNAL</auth>\n\
+               <policy context=\"default\">\n\
+                 <allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
+                 <allow eavesdrop=\"true\"/>\n\
+                 <allow own=\"*\"/>\n\
+               </policy>\n\
+             </busconfig>\n",
+        )
+        .expect("write dbus session.conf");
         let exe = std::env::current_exe().expect("current exe");
         let status = Command::new("dbus-run-session")
+            .arg("--config-file")
+            .arg(&bus_conf)
+            .arg("--")
             .args([
                 exe.to_str().expect("utf8 path"),
                 "--exact",
@@ -543,6 +563,7 @@ fn dbus_v1_full_lifecycle_schema_locales_confirm_and_conflicts() {
             .env(INNER_MARKER, "1")
             .env("HOME", &iso)
             .env("XDG_DATA_HOME", &data_dir)
+            .env("XDG_DATA_DIRS", &data_dir)
             .env("XDG_STATE_HOME", &state_dir)
             .env("XDG_CONFIG_HOME", &config_dir)
             .status()
