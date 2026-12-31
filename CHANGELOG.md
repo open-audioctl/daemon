@@ -2,6 +2,11 @@
 
 This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.2] - 2026-12-31
+
+### Fixed
+- `Cargo.lock` SDK patch entries for `--locked` CI/packaging builds and `clippy::items_after_test_module` in `daemon/src/lib.rs`.
+
 ## [1.1.1] - 2026-12-31
 
 ### Fixed

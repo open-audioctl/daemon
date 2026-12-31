@@ -666,7 +666,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "open-audioctl-cli"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "open-audioctl-conformance",
  "open-audioctl-contract",
@@ -680,8 +680,6 @@ dependencies = [
 [[package]]
 name = "open-audioctl-conformance"
 version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e2f79dbbc3fefaa60c7552da287207df57bb9c8ec48dd15d0d305acf00184c8"
 dependencies = [
  "base64",
  "jsonschema",
@@ -693,8 +691,6 @@ dependencies = [
 [[package]]
 name = "open-audioctl-contract"
 version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "273dca4cfc50a1805cc204ffc08bac410a5dae54621b4f66ee5c0805fd05f8d7"
 dependencies = [
  "serde",
  "serde_json",
@@ -702,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "open-audioctl-daemon"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "base64",
  "futures-util",
@@ -719,8 +715,6 @@ dependencies = [
 [[package]]
 name = "open-audioctl-transport"
 version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3352d6337d76998269c3aeb6f68e04f57baf416b400ef148e6f771ac00bda908"
 
 [[package]]
 name = "ordered-stream"

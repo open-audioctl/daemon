@@ -4,7 +4,7 @@ members = ["daemon", "cli"]
 exclude = ["_sdk"]
 
 [workspace.package]
-version = "1.1.1"
+version = "1.1.2"
 edition = "2024"
 rust-version = "1.100.1"
 license-file = "LICENSE"
@@ -14,7 +14,7 @@ repository = "https://github.com/open-audioctl/daemon"
 open-audioctl-contract = "=1.0.0"
 open-audioctl-transport = "=1.0.0"
 open-audioctl-conformance = "=1.0.0"
-open-audioctl-daemon = { path = "daemon", version = "1.1.1" }
+open-audioctl-daemon = { path = "daemon", version = "1.1.2" }
 base64 = "0.23"
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }

@@ -51,42 +51,6 @@ fn session_locale_from(read_var: impl Fn(&str) -> Option<String>) -> String {
     message_locale.unwrap_or_else(|| "en".to_owned())
 }
 
-#[cfg(test)]
-mod session_locale_tests {
-    use super::session_locale_from;
-
-    #[test]
-    fn language_prefers_first_nonempty_entry_when_lc_all_is_unset() {
-        let locale = session_locale_from(|name| match name {
-            "LANGUAGE" => Some(": : zh_CN :en".to_owned()),
-            "LC_MESSAGES" => Some("fr_FR.UTF-8".to_owned()),
-            "LANG" => Some("en_US.UTF-8".to_owned()),
-            _ => None,
-        });
-        assert_eq!(locale, "zh_CN");
-    }
-
-    #[test]
-    fn language_respects_lc_all_and_posix_message_locales() {
-        for (lc_all, messages, expected) in [
-            ("de_DE.UTF-8", "fr_FR.UTF-8", "de_DE.UTF-8"),
-            ("C", "fr_FR.UTF-8", "C"),
-            ("POSIX", "fr_FR.UTF-8", "POSIX"),
-            ("", "C", "C"),
-            ("", "POSIX", "POSIX"),
-            ("", "fr_FR.UTF-8", "zh_TW"),
-        ] {
-            let locale = session_locale_from(|name| match name {
-                "LC_ALL" => Some(lc_all.to_owned()),
-                "LC_MESSAGES" => Some(messages.to_owned()),
-                "LANGUAGE" => Some("zh_TW:en".to_owned()),
-                _ => None,
-            });
-            assert_eq!(locale, expected, "LC_ALL={lc_all}, LC_MESSAGES={messages}");
-        }
-    }
-}
-
 /// Run one discovery + manifest + probe cycle, return discovered devices, and cleanly shut down
 /// any spawned drivers (used by `open-audioctld --once`).
 pub async fn run_once(config: SupervisorConfig) -> Vec<ManagedDeviceInfo> {
@@ -256,5 +220,41 @@ pub fn default_config_with_proxy(
             proxy_config_path,
             initial_proxy,
         },
+    }
+}
+
+#[cfg(test)]
+mod session_locale_tests {
+    use super::session_locale_from;
+
+    #[test]
+    fn language_prefers_first_nonempty_entry_when_lc_all_is_unset() {
+        let locale = session_locale_from(|name| match name {
+            "LANGUAGE" => Some(": : zh_CN :en".to_owned()),
+            "LC_MESSAGES" => Some("fr_FR.UTF-8".to_owned()),
+            "LANG" => Some("en_US.UTF-8".to_owned()),
+            _ => None,
+        });
+        assert_eq!(locale, "zh_CN");
+    }
+
+    #[test]
+    fn language_respects_lc_all_and_posix_message_locales() {
+        for (lc_all, messages, expected) in [
+            ("de_DE.UTF-8", "fr_FR.UTF-8", "de_DE.UTF-8"),
+            ("C", "fr_FR.UTF-8", "C"),
+            ("POSIX", "fr_FR.UTF-8", "POSIX"),
+            ("", "C", "C"),
+            ("", "POSIX", "POSIX"),
+            ("", "fr_FR.UTF-8", "zh_TW"),
+        ] {
+            let locale = session_locale_from(|name| match name {
+                "LC_ALL" => Some(lc_all.to_owned()),
+                "LC_MESSAGES" => Some(messages.to_owned()),
+                "LANGUAGE" => Some("zh_TW:en".to_owned()),
+                _ => None,
+            });
+            assert_eq!(locale, expected, "LC_ALL={lc_all}, LC_MESSAGES={messages}");
+        }
     }
 }
