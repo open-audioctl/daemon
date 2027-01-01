@@ -2,12 +2,45 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use open_audioctl_contract::{DeviceBinding, DiscoveredDevice, DiscoveredTransport};
+use open_audioctl_contract::{
+    ContractErrorCode, DeviceBinding, DiscoveredDevice, DiscoveredTransport,
+};
 
 use crate::audio;
 use crate::discovery::DiscoverySnapshot;
+use crate::recommendations::{Reason, catalog};
+use crate::registry::RegistrySnapshot;
 
+use super::process::DriverProcess;
+use super::support::Decision;
 use super::{ManagedDeviceInfo, ManagedDeviceState, Supervisor};
+
+#[derive(Default)]
+pub(super) struct ProbeResults {
+    pub bindings: Vec<(String, Vec<DeviceBinding>, Vec<DiscoveredDevice>)>,
+    failures: HashMap<String, Reason>,
+}
+
+impl ProbeResults {
+    pub(super) fn startup_failed(&mut self, id: &str, code: ContractErrorCode) {
+        let reason = match code {
+            ContractErrorCode::ProtocolError => Reason::Incompatible,
+            ContractErrorCode::ReadOnly => Reason::AccessDenied,
+            _ => Reason::LaunchFailed,
+        };
+        self.failures.insert(id.to_owned(), reason);
+    }
+
+    pub(super) fn probe_failed(&mut self, process: &DriverProcess, code: ContractErrorCode) {
+        let reason = match code {
+            _ if !process.is_alive() => Reason::DriverCrashed,
+            ContractErrorCode::ReadOnly => Reason::AccessDenied,
+            ContractErrorCode::ProtocolError => Reason::Incompatible,
+            _ => Reason::ProbeRejected,
+        };
+        self.failures.insert(process.driver_id().to_owned(), reason);
+    }
+}
 
 impl Supervisor {
     #[expect(
@@ -16,13 +49,41 @@ impl Supervisor {
     )]
     pub(super) async fn rebuild_devices(
         &self,
-        probed: Vec<(String, Vec<DeviceBinding>, Vec<DiscoveredDevice>)>,
-        discovery: &DiscoverySnapshot,
-    ) {
+        mut probes: ProbeResults,
+        discovery: DiscoverySnapshot,
+        registry: RegistrySnapshot,
+    ) -> bool {
         let pw_index = self.audio_cache.snapshot().await;
+        let matches = catalog::recommend(&discovery.candidates);
+        for (candidate, matched) in &matches {
+            if let Some(installed) = registry.drivers.get(matched.driver_id)
+                && !probes.failures.contains_key(matched.driver_id)
+                && installed.manifest.requires_udev == Some(true)
+                && installed.manifest.matches(candidate)
+                && super::support::hid_access_denied(candidate, &self.config.discovery_mode)
+            {
+                probes
+                    .failures
+                    .insert(matched.driver_id.to_owned(), Reason::AccessDenied);
+            }
+        }
+        let mut st = self.state.write().await;
+        // A driver can exit while the remaining drivers are still being probed.
+        probes.bindings.retain(|(driver_id, _, _)| {
+            let alive = st
+                .running_drivers
+                .get(driver_id)
+                .is_some_and(|driver| driver.process.is_alive());
+            if !alive {
+                probes
+                    .failures
+                    .insert(driver_id.clone(), Reason::DriverCrashed);
+            }
+            alive
+        });
 
         let mut endpoint_owners: HashMap<String, BTreeSet<String>> = HashMap::new();
-        for (driver_id, bindings, _) in &probed {
+        for (driver_id, bindings, _) in &probes.bindings {
             for binding in bindings {
                 for ep in &binding.endpoint_ids {
                     endpoint_owners
@@ -35,9 +96,8 @@ impl Supervisor {
 
         let mut next_devices: BTreeMap<String, ManagedDeviceState> = BTreeMap::new();
         let mut claimed_endpoints: HashSet<String> = HashSet::new();
-        let mut st = self.state.write().await;
 
-        for (_driver_id, bindings, matched_candidates) in probed {
+        for (_driver_id, bindings, matched_candidates) in probes.bindings {
             for binding in bindings {
                 let mut conflicts: BTreeSet<String> = BTreeSet::new();
                 for ep in &binding.endpoint_ids {
@@ -161,21 +221,40 @@ impl Supervisor {
         }
 
         let live_ids: HashSet<String> = next_devices.keys().cloned().collect();
+        st.support = matches
+            .into_iter()
+            .map(|(candidate, matched)| {
+                Decision::resolve(
+                    candidate,
+                    matched,
+                    &registry,
+                    probes.failures.get(matched.driver_id).copied(),
+                    &next_devices,
+                )
+            })
+            .collect();
+        for driver in st.running_drivers.values_mut() {
+            driver.published = true;
+        }
         st.devices = next_devices;
+        st.registry_snap = registry;
+        st.discovery = discovery;
+        let changed = st.update_recommendations();
         drop(st);
         self.event_coalescer.lock().await.retain_devices(&live_ids);
+        changed
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum PhysicalDeviceKey {
+pub(super) enum PhysicalDeviceKey {
     Bluetooth(String),
     UsbPort(u16, u16, String),
     UsbSerial(u16, u16, String),
     UsbVidPid(u16, u16),
 }
 
-fn physical_device_keys(candidate: &DiscoveredDevice) -> Vec<PhysicalDeviceKey> {
+pub(super) fn physical_device_keys(candidate: &DiscoveredDevice) -> Vec<PhysicalDeviceKey> {
     match &candidate.transport {
         DiscoveredTransport::Bluetooth { address, .. } => {
             vec![PhysicalDeviceKey::Bluetooth(address.to_ascii_uppercase())]

@@ -94,7 +94,7 @@ impl Supervisor {
                     let st = self.state.read().await;
                     st.running_drivers
                         .get(&driver_id)
-                        .is_some_and(|r| r.process.generation() == generation)
+                        .is_some_and(|r| r.published && r.process.generation() == generation)
                 };
                 if !is_current {
                     return;
@@ -109,18 +109,19 @@ impl Supervisor {
                 eprintln!("open-audioctld: driver {driver_id} exited (gen {generation}): {reason}");
                 let mut affected_devices = Vec::new();
                 let mut had_pending_restart = false;
+                let mut recommendations_changed = false;
                 {
                     let mut st = self.state.write().await;
                     if st
                         .running_drivers
                         .get(&driver_id)
-                        .is_some_and(|r| r.process.generation() == generation)
+                        .is_some_and(|r| r.published && r.process.generation() == generation)
                     {
                         st.running_drivers.remove(&driver_id);
                         let had_upgrade = st.pending_upgrades.remove(&driver_id).is_some();
                         let had_proxy = st.pending_proxy_restarts.remove(&driver_id);
-                        had_pending_restart = had_upgrade || had_proxy;
-                        st.pending_uninstalls.remove(&driver_id);
+                        let had_uninstall = st.pending_uninstalls.remove(&driver_id);
+                        had_pending_restart = had_upgrade || had_proxy || had_uninstall;
                         let inner = &mut *st;
                         for dev in inner.devices.values_mut() {
                             if dev.info.descriptor.driver_id == driver_id {
@@ -137,6 +138,7 @@ impl Supervisor {
                                 affected_devices.push(dev.info.descriptor.id.clone());
                             }
                         }
+                        recommendations_changed = st.driver_crashed(&driver_id);
                     }
                 }
                 if !affected_devices.is_empty() {
@@ -146,6 +148,10 @@ impl Supervisor {
                     }
                     drop(coalescer);
                     self.emit_delta(SupervisorDelta::DevicesChanged(None)).await;
+                }
+                if recommendations_changed {
+                    self.emit_delta(SupervisorDelta::RecommendationsChanged)
+                        .await;
                 }
                 if had_pending_restart {
                     self.emit_delta(SupervisorDelta::RefreshRequested).await;

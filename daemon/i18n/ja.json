@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "ドライバー間でエンドポイントの競合が検出されました",
   "notice.disputed.suffix": "競合が解消するまで書き込みは無効です。",
   "notice.driver_degraded": "ドライバーが予期せず停止しました。デバイス一覧を更新して再接続してください。",
-  "notice.system_only": "このデバイスのメーカー製ドライバーは未インストールです。システムのオーディオ設定は使用できます。",
+  "notice.system_only": "このデバイスでは、システムのオーディオ設定のみ利用できます。",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

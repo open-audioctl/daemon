@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Sürücüler arasında uç nokta çakışması algılandı",
   "notice.disputed.suffix": "Çakışma çözülene kadar yazma işlemleri devre dışı.",
   "notice.driver_degraded": "Sürücü beklenmedik biçimde durdu. Yeniden bağlanmak için aygıt listesini yenileyin.",
-  "notice.system_only": "Bu aygıt için üretici sürücüsü yüklü değil. Sistem ses denetimleri kullanılabilir.",
+  "notice.system_only": "Bu aygıt için yalnızca sistem ses denetimleri kullanılabilir.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

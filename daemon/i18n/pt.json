@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Foi detectado um conflito de ponto de extremidade entre drivers",
   "notice.disputed.suffix": "A gravação de alterações fica desativada até que o conflito seja resolvido.",
   "notice.driver_degraded": "O driver parou inesperadamente. Atualize a lista de dispositivos para reconectar.",
-  "notice.system_only": "O driver do fabricante não está instalado para este dispositivo. Os controles de áudio do sistema continuam disponíveis.",
+  "notice.system_only": "Para este dispositivo, estão disponíveis apenas os controles de áudio do sistema.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

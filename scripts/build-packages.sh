@@ -179,8 +179,13 @@ PY
   # Ensure no recursive archive files exist inside staging.
   find "$src_stage" -maxdepth 2 -name '*.tar.gz' -delete
 
+  package_archive "$pkgname" "$pkgver" "$repo_dir" "$pkg_out"
+}
+
+package_archive() {
+  local pkgname=$1 pkgver=$2 repo_dir=$3 pkg_out=$4
   local tarball="$pkg_out/$pkgname-$pkgver.tar.gz"
-  tar -C "$STAGE_ROOT/$pkgname" -czf "$tarball" "$pkgname-$pkgver"
+  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$STAGE_ROOT/$pkgname" -czf "$tarball" "$pkgname-$pkgver"
 
   local sha
   sha=$(sha256sum "$tarball" | awk '{print $1}')
@@ -203,57 +208,39 @@ PY
   (cd "$pkg_out" && makepkg --printsrcinfo > .SRCINFO)
 }
 
-build_plasma_package() {
-  local pkgname="open-audioctl-plasma"
-  local pkgver="$1"
-  local repo_dir="$ORG_ROOT/ui-plasma"
+build_widget_package() {
+  local shell=$1
+  local pkgname="open-audioctl-$shell"
+  local repo_dir="$ORG_ROOT/ui-$shell"
   local pkg_out="$OUT_DIR/$pkgname"
+  local pkgver
+  pkgver=$(sed -n 's/^pkgver=//p' "$repo_dir/packaging/PKGBUILD")
+  [[ $pkgver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   local src_stage="$STAGE_ROOT/$pkgname/$pkgname-$pkgver"
-
-  echo "==> Preparing $pkgname (ui-plasma) v$pkgver"
-  rm -rf "$pkg_out" "${STAGE_ROOT:?}/$pkgname"
+  echo "==> Preparing $pkgname v$pkgver"
+  rm -rf "${pkg_out:?}"
   mkdir -p "$pkg_out" "$src_stage"
-
-  if [[ "$ALLOW_WORKTREE" -eq 0 ]]; then
-    if ! git -C "$repo_dir" rev-parse --verify HEAD >/dev/null 2>&1; then
-      echo "error: ui-plasma has no commits; commit first or pass --allow-worktree" >&2
+  if [[ $ALLOW_WORKTREE -eq 0 ]]; then
+    if [[ -n $(git -C "$repo_dir" status --porcelain) ]]; then
+      echo "error: ui-$shell has uncommitted changes" >&2
       exit 1
     fi
-    if [[ -n "$(git -C "$repo_dir" status --porcelain)" ]]; then
-      echo "error: ui-plasma has uncommitted changes; commit first or pass --allow-worktree" >&2
-      exit 1
-    fi
-    git -C "$repo_dir" archive --format=tar HEAD | tar -xf - -C "$src_stage"
+    git -C "$repo_dir" archive HEAD | tar -xf - -C "$src_stage"
   else
-    tar -C "$repo_dir" --exclude='.git' -cf - . | tar -xf - -C "$src_stage"
+    tar -C "$repo_dir" --exclude='.git' --exclude='*.bak-*' -cf - . | tar -xf - -C "$src_stage"
   fi
-
-  python3 - "$src_stage/plasmoid/metadata.json" "$pkgver" <<'PY'
-import json, sys
-meta = json.loads(open(sys.argv[1], encoding="utf-8").read())
-ver = meta.get("KPlugin", {}).get("Version")
-if ver != sys.argv[2]:
-    raise SystemExit(
-        f"error: ui-plasma/plasmoid/metadata.json KPlugin.Version ({ver!r}) != PKGVER ({sys.argv[2]!r})"
-    )
-PY
-
-  local tarball="$pkg_out/$pkgname-$pkgver.tar.gz"
-  tar -C "$STAGE_ROOT/$pkgname" -czf "$tarball" "$pkgname-$pkgver"
-  local sha
-  sha=$(sha256sum "$tarball" | awk '{print $1}')
-
-  python3 - "$repo_dir/packaging/PKGBUILD" "$pkg_out/PKGBUILD" "$sha" "$pkgver" <<'PY'
-import re, sys
-src, dst, sha, pkgver = sys.argv[1:5]
-text = open(src, encoding="utf-8").read()
-text = re.sub(r"(?m)^pkgver=.*$", f"pkgver={pkgver}", text)
-text = re.sub(r'(?m)^source=\(.*?\)$', 'source=("$pkgname-$pkgver.tar.gz")', text)
-text = re.sub(r"(?m)^sha256sums=\(.*?\)$", f"sha256sums=('{sha}')", text)
-open(dst, "w", encoding="utf-8").write(text)
-PY
-
-  (cd "$pkg_out" && makepkg --printsrcinfo > .SRCINFO)
+  local content="$src_stage"
+  if [[ $shell == plasma ]]; then
+    jq -e --arg version "$pkgver" '.KPlugin.Version == $version' "$src_stage/plasmoid/metadata.json" >/dev/null
+    content="$src_stage/plasmoid/contents/ui"
+  else
+    jq -e --arg version "$pkgver" '.version == $version and .id == "io.github.open-audioctl.omarchy"' "$src_stage/manifest.json" >/dev/null
+    [[ -s $src_stage/preview.png && -z $(find "$src_stage" -type l -print -quit) ]]
+  fi
+  for file in Catalog.js Recommendations.js Release.js DriverOffers.qml SupportText.js; do
+    [[ -s $content/$file ]] || { echo "Missing $pkgname/$file" >&2; exit 1; }
+  done
+  package_archive "$pkgname" "$pkgver" "$repo_dir" "$pkg_out"
 }
 
 SDK_VER=$(python3 - "$CONTRACT_ROOT/Cargo.toml" "$ORG_ROOT/driver-common/Cargo.toml" <<'PY'
@@ -295,22 +282,6 @@ print(ver)
 PY
 }
 
-read_plasma_pkgver() {
-  python3 - "$ORG_ROOT/ui-plasma/plasmoid/metadata.json" "$ORG_ROOT/ui-plasma/packaging/PKGBUILD" <<'PY'
-import json, re, sys
-
-meta_path, pkgbuild_path = sys.argv[1:3]
-ver = json.loads(open(meta_path, encoding="utf-8").read()).get("KPlugin", {}).get("Version")
-if not isinstance(ver, str) or not ver.strip():
-    raise SystemExit(f"error: missing KPlugin.Version in {meta_path}")
-m = re.search(r"(?m)^pkgver=(\S+)$", open(pkgbuild_path, encoding="utf-8").read())
-if not m or m.group(1) != ver:
-    raise SystemExit(
-        f"error: ui-plasma/packaging/PKGBUILD pkgver ({m.group(1) if m else None!r}) != metadata.json ({ver!r})"
-    )
-print(ver)
-PY
-}
 
 build_rust_package "daemon" "open-audioctl" "$(read_rust_pkgver daemon)" 0
 build_rust_package "driver-sony" "open-audioctl-driver-sony" "$(read_rust_pkgver driver-sony)" 1
@@ -318,7 +289,8 @@ build_rust_package "driver-technics" "open-audioctl-driver-technics" "$(read_rus
 build_rust_package "driver-razer" "open-audioctl-driver-razer" "$(read_rust_pkgver driver-razer)" 1
 build_rust_package "driver-soundcore" "open-audioctl-driver-soundcore" "$(read_rust_pkgver driver-soundcore)" 1
 build_rust_package "driver-template" "open-audioctl-driver-example" "$(read_rust_pkgver driver-template)" 1
-build_plasma_package "$(read_plasma_pkgver)"
+build_widget_package plasma
+build_widget_package omarchy
 
-echo "==> All 7 package directories prepared in $OUT_DIR"
+echo "==> All 8 package directories prepared in $OUT_DIR"
 ls -1 "$OUT_DIR"

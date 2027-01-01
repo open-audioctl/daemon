@@ -12,14 +12,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - name: Install system dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dbus python3 shellcheck pkg-config
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: open-audioctl/contract
+          ref: 273dfd38202b7b9a21e8b3e1817e3d63fa536687
           path: _sdk/contract
           persist-credentials: false
       - run: _sdk/contract/scripts/export-sdk.sh --contract-only --dev-config .

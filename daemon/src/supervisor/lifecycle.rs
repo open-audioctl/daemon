@@ -3,13 +3,14 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use open_audioctl_contract::{ContractError, DeviceBinding, DiscoveredDevice};
+use open_audioctl_contract::{ContractError, DiscoveredDevice};
 use tokio::sync::oneshot;
 
 use crate::discovery::{DiscoveryMode, scan_discovery};
 use crate::proxy::{self, parse_proxy_setting, redact_proxy_url, save_proxy_to_file};
 
 use super::process::DriverProcess;
+use super::reconcile::ProbeResults;
 use super::{RunningDriver, Supervisor, SupervisorDelta};
 
 impl Supervisor {
@@ -68,16 +69,15 @@ impl Supervisor {
         let discovery = scan_discovery(&self.config.discovery_mode).await;
         let reg_snap = self.config.registry.scan();
 
-        let prev_driver_ids: Vec<String> = self
+        let changed_driver_ids = self
             .state
             .read()
             .await
             .registry_snap
             .drivers
             .keys()
-            .cloned()
-            .collect();
-        let next_driver_ids: Vec<String> = reg_snap.drivers.keys().cloned().collect();
+            .ne(reg_snap.drivers.keys())
+            .then(|| reg_snap.drivers.keys().cloned().collect());
 
         for diag in &reg_snap.diagnostics {
             eprintln!(
@@ -90,9 +90,6 @@ impl Supervisor {
         let mut to_shutdown: Vec<Arc<DriverProcess>> = Vec::new();
         {
             let mut st = self.state.write().await;
-            st.discovery = discovery.clone();
-            st.registry_snap = reg_snap.clone();
-
             let existing_ids: Vec<String> = st.running_drivers.keys().cloned().collect();
             for driver_id in existing_ids {
                 match reg_snap.drivers.get(&driver_id) {
@@ -111,9 +108,7 @@ impl Supervisor {
                     Some(new_installed) => {
                         let manifest_changed =
                             st.running_drivers.get(&driver_id).is_some_and(|r| {
-                                r.installed.revision_fingerprint
-                                    != new_installed.revision_fingerprint
-                                    || !r.process.is_alive()
+                                r.installed != *new_installed || !r.process.is_alive()
                             });
                         let proxy_changed = st
                             .running_drivers
@@ -153,8 +148,7 @@ impl Supervisor {
             proc.shutdown().await;
         }
 
-        let mut probed_bindings: Vec<(String, Vec<DeviceBinding>, Vec<DiscoveredDevice>)> =
-            Vec::new();
+        let mut probes = ProbeResults::default();
         let mut idle_to_shutdown: Vec<Arc<DriverProcess>> = Vec::new();
 
         for (driver_id, installed) in &reg_snap.drivers {
@@ -204,6 +198,7 @@ impl Supervisor {
                         self.state.write().await.running_drivers.insert(
                             driver_id.clone(),
                             RunningDriver {
+                                published: false,
                                 installed: installed.clone(),
                                 proxy: effective_proxy,
                                 process: Arc::clone(&p),
@@ -213,6 +208,7 @@ impl Supervisor {
                     }
                     Err(err) => {
                         eprintln!("open-audioctld: driver {driver_id} failed startup: {err}");
+                        probes.startup_failed(driver_id, err.code);
                         continue;
                     }
                 }
@@ -225,11 +221,12 @@ impl Supervisor {
                             idle_to_shutdown.push(proc);
                         }
                     } else {
-                        probed_bindings.push((driver_id.clone(), bindings, matched));
+                        probes.bindings.push((driver_id.clone(), bindings, matched));
                     }
                 }
                 Err(err) => {
                     eprintln!("open-audioctld: driver {driver_id} probe failed: {err}");
+                    probes.probe_failed(&process, err.code);
                 }
             }
         }
@@ -238,13 +235,16 @@ impl Supervisor {
             proc.shutdown().await;
         }
 
-        self.rebuild_devices(probed_bindings, &discovery).await;
+        let recommendations_changed = self.rebuild_devices(probes, discovery, reg_snap).await;
 
-        if prev_driver_ids != next_driver_ids {
-            self.emit_delta(SupervisorDelta::DriversReloaded(next_driver_ids))
-                .await;
+        if let Some(ids) = changed_driver_ids {
+            self.emit_delta(SupervisorDelta::DriversReloaded(ids)).await;
         }
         self.emit_delta(SupervisorDelta::DevicesChanged(None)).await;
+        if recommendations_changed {
+            self.emit_delta(SupervisorDelta::RecommendationsChanged)
+                .await;
+        }
     }
 
     /// Perform [`Self::refresh_all`] and wait until the D-Bus synchronizer finishes reconciling

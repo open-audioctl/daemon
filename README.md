@@ -15,25 +15,24 @@
 
 ```bash
 yay -S open-audioctl
-# Optional: KDE Plasma 6 tray widget + drivers for your hardware
-yay -S open-audioctl-plasma open-audioctl-driver-sony open-audioctl-driver-technics open-audioctl-driver-razer open-audioctl-driver-soundcore
-
-systemctl --user enable --now open-audioctld.service
+open-audioctl suggest
+# Example for a supported Sony headset
+yay -S --needed -- open-audioctl-driver-sony
 open-audioctl list --json
 open-audioctl show DEVICE_ID --json
 ```
 
-The package installs `open-audioctld`, the `open-audioctl` CLI, the systemd user unit, and the session D-Bus activation file. Drivers are hot-discovered from `/usr/share/open-audioctl/drivers/*.toml` without restarting the daemon.
-
 ### Ubuntu / Debian (`.deb`)
 
-Download the `.deb` package for Ubuntu 24.04+ (and derivatives / Debian 13+) from [GitHub Releases](https://github.com/open-audioctl/daemon/releases/latest):
+Download the amd64 base package for Debian 13, Ubuntu 24.04 or Ubuntu 26.04 from [GitHub Releases](https://github.com/open-audioctl/daemon/releases/latest).
 
 ```bash
-curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.1.2/open-audioctl_1.1.2-1_amd64.deb
-sudo apt install ./open-audioctl_1.1.2-1_amd64.deb
-systemctl --user enable --now open-audioctld.service
+curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.2.0/open-audioctl_1.2.0-1_amd64.deb
+sudo apt install ./open-audioctl_1.2.0-1_amd64.deb
+open-audioctl suggest --json
 ```
+
+The [Plasma widget](https://github.com/open-audioctl/ui-plasma) and [Omarchy plugin](https://github.com/open-audioctl/ui-omarchy) offer specific drivers when you open the mixer. The CLI reports the same discovery state. `open-audioctl models` lists models from installed drivers. The daemon never installs packages.
 
 ## Architecture
 

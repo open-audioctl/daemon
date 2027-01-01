@@ -2,6 +2,11 @@
 
 This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2027-01-01
+
+### Changed
+- Use `open-audioctl suggest` to inspect support and driver diagnostics. `open-audioctl session` keeps one D-Bus sender for interactive clients. Existing commands and the 1.0 driver interface remain compatible.
+
 ## [1.1.2] - 2026-12-31
 
 ### Fixed

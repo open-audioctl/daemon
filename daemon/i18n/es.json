@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Se ha detectado un conflicto de punto final entre controladores",
   "notice.disputed.suffix": "La escritura está desactivada hasta que se resuelva el conflicto.",
   "notice.driver_degraded": "El controlador se ha detenido inesperadamente. Actualiza la lista de dispositivos para volver a conectar.",
-  "notice.system_only": "Este dispositivo no tiene instalado el controlador del fabricante. Puedes seguir usando los controles de audio del sistema.",
+  "notice.system_only": "Para este dispositivo solo están disponibles los controles de audio del sistema.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "检测到驱动程序之间的端点冲突",
   "notice.disputed.suffix": "冲突解决前无法写入。",
   "notice.driver_degraded": "驱动程序意外停止。请刷新设备列表以重新连接。",
-  "notice.system_only": "此设备未安装厂商驱动程序，仍可使用系统音频控制。",
+  "notice.system_only": "此设备仅可使用系统音频控件。",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

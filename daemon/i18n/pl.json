@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Wykryto konflikt punktu końcowego między sterownikami",
   "notice.disputed.suffix": "Zapis jest wyłączony do czasu rozwiązania konfliktu.",
   "notice.driver_degraded": "Sterownik nieoczekiwanie przestał działać. Odśwież listę urządzeń, aby ponownie nawiązać połączenie.",
-  "notice.system_only": "Sterownik producenta tego urządzenia nie jest zainstalowany. Systemowe ustawienia dźwięku pozostają dostępne.",
+  "notice.system_only": "Dla tego urządzenia dostępne są tylko systemowe ustawienia dźwięku.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

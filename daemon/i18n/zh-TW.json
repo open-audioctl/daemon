@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "偵測到驅動程式之間的端點衝突",
   "notice.disputed.suffix": "衝突解決前無法寫入。",
   "notice.driver_degraded": "驅動程式意外停止。請重新整理裝置清單以重新連線。",
-  "notice.system_only": "此裝置未安裝廠商驅動程式，仍可使用系統音訊控制。",
+  "notice.system_only": "此裝置僅可使用系統音訊控制項。",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

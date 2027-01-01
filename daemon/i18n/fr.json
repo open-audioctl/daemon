@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Conflit de point de terminaison détecté entre les pilotes",
   "notice.disputed.suffix": "L’écriture est désactivée jusqu’à la résolution du conflit.",
   "notice.driver_degraded": "Le pilote s’est arrêté de façon inattendue. Actualisez la liste des appareils pour vous reconnecter.",
-  "notice.system_only": "Aucun pilote du fabricant n’est installé pour cet appareil. Les commandes audio du système restent disponibles.",
+  "notice.system_only": "Seules les commandes audio du système sont disponibles pour cet appareil.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

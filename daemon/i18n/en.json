@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Endpoint conflict detected between drivers",
   "notice.disputed.suffix": "Writes are disabled until the conflict is resolved.",
   "notice.driver_degraded": "Driver stopped unexpectedly. Refresh devices to reconnect.",
-  "notice.system_only": "No vendor driver is installed for this device. System audio controls remain available.",
+  "notice.system_only": "Only system audio controls are available for this device.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

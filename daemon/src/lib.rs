@@ -5,6 +5,7 @@ pub mod dbus;
 pub mod device;
 pub mod discovery;
 pub mod proxy;
+mod recommendations;
 pub mod registry;
 pub mod supervisor;
 pub mod tws_cache;

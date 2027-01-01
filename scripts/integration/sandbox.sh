@@ -87,8 +87,10 @@ prepare_sandbox() {
   chmod 0755 "$HOME/.local" "$HOME/.local/lib" "$HOME/.local/lib/open-audioctl" "$DRV_BIN_DIR" "$DRV_MANIFEST_DIR"
 
   # Strictly isolate fixture daemon from host /usr/share and /usr/local/share manifest directories.
-  export OPEN_AUDIOCTL_MANIFEST_DIRS="$DRV_MANIFEST_DIR"
-  export OPEN_AUDIOCTL_PREFIX_MAP="$DRV_MANIFEST_DIR=$DRV_BIN_DIR"
+  # A second, lower-priority directory represents packaged drivers shadowed by user manifests.
+  mkdir -p "$SANDBOX/vendor-manifests"
+  export OPEN_AUDIOCTL_MANIFEST_DIRS="$DRV_MANIFEST_DIR:$SANDBOX/vendor-manifests"
+  export OPEN_AUDIOCTL_PREFIX_MAP="$DRV_MANIFEST_DIR=$DRV_BIN_DIR;$SANDBOX/vendor-manifests=$DRV_BIN_DIR"
 
   DAEMON_BIN="$UNPACK/open-audioctl/usr/bin/open-audioctld"
   CLI_BIN="$UNPACK/open-audioctl/usr/bin/open-audioctl"
@@ -146,5 +148,12 @@ PY
     fi
     sleep 0.1
   done
-  busctl --user status io.github.open_audioctl.Daemon >/dev/null
+  # Only the daemon started above may receive fixture actions, including firmware calls.
+  local owner
+  owner=$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+    GetConnectionUnixProcessID s io.github.open_audioctl.Daemon)
+  if [[ "$owner" != "u $DAEMON_PID" ]]; then
+    echo "error: fixture daemon does not own the service on this bus" >&2
+    exit 1
+  fi
 }

@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Rilevato un conflitto di endpoint tra driver",
   "notice.disputed.suffix": "La scrittura è disattivata finché il conflitto non viene risolto.",
   "notice.driver_degraded": "Il driver si è arrestato in modo imprevisto. Aggiorna l’elenco dei dispositivi per riconnetterti.",
-  "notice.system_only": "Il driver del produttore non è installato per questo dispositivo. I controlli audio di sistema restano disponibili.",
+  "notice.system_only": "Per questo dispositivo sono disponibili solo i controlli audio di sistema.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

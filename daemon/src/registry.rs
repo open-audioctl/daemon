@@ -5,7 +5,9 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use open_audioctl_contract::{DriverManifest, SCHEMA_VERSION_V1, SYSTEM_DRIVER_ID};
+use open_audioctl_contract::{DriverManifest, SCHEMA_VERSION_V1};
+
+use crate::recommendations::Reason;
 
 /// One watched manifest directory paired with its allowed executable prefix directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +38,8 @@ pub struct ManifestDiagnostic {
     pub path: PathBuf,
     /// Concise reason for rejection.
     pub reason: String,
+    driver_id: Option<String>,
+    kind: Reason,
 }
 
 /// Snapshot of all valid installed drivers and any manifest diagnostics.
@@ -45,6 +49,17 @@ pub struct RegistrySnapshot {
     pub drivers: BTreeMap<String, InstalledDriver>,
     /// Rejected or conflicting manifests.
     pub diagnostics: Vec<ManifestDiagnostic>,
+    /// Winning manifests which shadow another valid installation of the same driver.
+    pub(crate) overrides: BTreeSet<String>,
+}
+
+impl RegistrySnapshot {
+    pub(crate) fn rejection(&self, driver_id: &str) -> Option<Reason> {
+        self.diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.driver_id.as_deref() == Some(driver_id))
+            .map(|diagnostic| diagnostic.kind)
+    }
 }
 
 /// Manifest registry resolving driver manifests across watched directories in precedence order.
@@ -217,9 +232,7 @@ impl ManifestRegistry {
                             .or_default()
                             .push(installed);
                     }
-                    Err(reason) => {
-                        result.diagnostics.push(ManifestDiagnostic { path, reason });
-                    }
+                    Err(diagnostic) => result.diagnostics.push(diagnostic),
                 }
             }
 
@@ -229,6 +242,8 @@ impl ManifestRegistry {
                     for item in entries {
                         result.diagnostics.push(ManifestDiagnostic {
                             path: item.manifest_path,
+                            driver_id: Some(driver_id.clone()),
+                            kind: Reason::InvalidManifest,
                             reason: format!(
                                 "duplicate driver_id {driver_id:?} within directory {}",
                                 search.manifest_dir.display()
@@ -240,6 +255,9 @@ impl ManifestRegistry {
                 }
                 if claimed_ids.contains(&driver_id) {
                     // Higher-precedence directory already claimed this driver_id.
+                    if result.drivers.contains_key(&driver_id) {
+                        result.overrides.insert(driver_id);
+                    }
                     continue;
                 }
                 if let Some(installed) = entries.into_iter().next() {
@@ -354,35 +372,69 @@ fn parse_prefix_map(raw: &str) -> BTreeMap<PathBuf, PathBuf> {
 fn load_and_validate_manifest(
     manifest_path: &Path,
     allowed_exec_dir: &Path,
-) -> Result<InstalledDriver, String> {
-    let manifest_meta =
-        fs::metadata(manifest_path).map_err(|err| format!("failed to stat manifest: {err}"))?;
+) -> Result<InstalledDriver, ManifestDiagnostic> {
+    let reject = |id: Option<&'_ str>, kind, reason| ManifestDiagnostic {
+        path: manifest_path.to_owned(),
+        driver_id: id.map(str::to_owned),
+        kind,
+        reason,
+    };
+    // Only fall back to the conventional <driver_id>.toml when parsing was impossible.
+    let stem = manifest_path.file_stem().and_then(|stem| stem.to_str());
+    let invalid = |reason| reject(stem, Reason::InvalidManifest, reason);
+    let manifest_meta = fs::metadata(manifest_path).map_err(|err| {
+        reject(
+            stem,
+            io_reason(&err, Reason::InvalidManifest),
+            format!("failed to stat manifest: {err}"),
+        )
+    })?;
     if !manifest_meta.is_file() {
-        return Err("manifest path is not a regular file".to_owned());
+        return Err(invalid("manifest path is not a regular file".to_owned()));
     }
     if manifest_meta.permissions().mode() & 0o022 != 0 {
-        return Err("manifest file has insecure group/world write permissions".to_owned());
-    }
-
-    let raw = fs::read_to_string(manifest_path)
-        .map_err(|err| format!("failed reading manifest: {err}"))?;
-    let manifest: DriverManifest =
-        toml::from_str(&raw).map_err(|err| format!("invalid manifest TOML: {err}"))?;
-
-    if let Err(errs) = manifest.validate() {
-        return Err(format!("manifest validation failed: {}", errs.join("; ")));
-    }
-    if manifest.contract_version != SCHEMA_VERSION_V1 {
-        return Err(format!(
-            "unsupported contract_version {:?}",
-            manifest.contract_version
+        return Err(invalid(
+            "manifest file has insecure group/world write permissions".to_owned(),
         ));
     }
-    if manifest.driver_id == SYSTEM_DRIVER_ID {
-        return Err("driver_id \"system\" is reserved".to_owned());
+
+    let raw = fs::read_to_string(manifest_path).map_err(|err| {
+        reject(
+            stem,
+            io_reason(&err, Reason::InvalidManifest),
+            format!("failed reading manifest: {err}"),
+        )
+    })?;
+    let manifest: DriverManifest = toml::from_str(&raw).map_err(|err| {
+        let partial = toml::from_str::<toml::Table>(&raw).ok();
+        let id = partial
+            .as_ref()
+            .and_then(|table| table.get("driver_id"))
+            .and_then(toml::Value::as_str);
+        reject(
+            id.or(stem),
+            Reason::InvalidManifest,
+            format!("invalid manifest TOML: {err}"),
+        )
+    })?;
+
+    let id = Some(manifest.driver_id.as_str());
+    if let Err(errs) = manifest.validate() {
+        let kind = if manifest.contract_version != SCHEMA_VERSION_V1 || manifest.schema_version != 1
+        {
+            Reason::Incompatible
+        } else {
+            Reason::InvalidManifest
+        };
+        return Err(reject(
+            id,
+            kind,
+            format!("manifest validation failed: {}", errs.join("; ")),
+        ));
     }
 
-    let (canonical_exec, exec_meta) = resolve_and_verify_exec(&manifest.exec, allowed_exec_dir)?;
+    let (canonical_exec, exec_meta) = resolve_and_verify_exec(&manifest.exec, allowed_exec_dir)
+        .map_err(|(kind, reason)| reject(id, kind, reason))?;
     let revision_fingerprint = compute_entry_fingerprint(&manifest_meta, &exec_meta, &raw);
     Ok(InstalledDriver {
         manifest,
@@ -392,50 +444,85 @@ fn load_and_validate_manifest(
     })
 }
 
+fn io_reason(err: &std::io::Error, fallback: Reason) -> Reason {
+    if err.kind() == std::io::ErrorKind::PermissionDenied {
+        Reason::AccessDenied
+    } else {
+        fallback
+    }
+}
+
+fn checked_driver_directory(allowed_exec_dir: &Path) -> Result<PathBuf, (Reason, String)> {
+    let canonical = fs::canonicalize(allowed_exec_dir).map_err(|err| {
+        (
+            io_reason(&err, Reason::BinaryUnavailable),
+            format!(
+                "allowed driver directory {} unavailable: {err}",
+                allowed_exec_dir.display()
+            ),
+        )
+    })?;
+    let meta = fs::metadata(&canonical).map_err(|err| {
+        (
+            io_reason(&err, Reason::BinaryUnavailable),
+            format!("failed to stat allowed driver directory: {err}"),
+        )
+    })?;
+    if !meta.is_dir() {
+        return Err((
+            Reason::BinaryUnavailable,
+            "allowed driver prefix is not a directory".to_owned(),
+        ));
+    }
+    if meta.permissions().mode() & 0o022 != 0 {
+        return Err((
+            Reason::InvalidManifest,
+            "allowed driver directory has insecure group/world write permissions".to_owned(),
+        ));
+    }
+    Ok(canonical)
+}
+
 fn resolve_and_verify_exec(
     raw_exec: &str,
     allowed_exec_dir: &Path,
-) -> Result<(PathBuf, fs::Metadata), String> {
+) -> Result<(PathBuf, fs::Metadata), (Reason, String)> {
+    let invalid = |message| (Reason::InvalidManifest, message);
+    let unavailable =
+        |err: &std::io::Error, message| (io_reason(err, Reason::BinaryUnavailable), message);
     let exec_path = Path::new(raw_exec);
     if !exec_path.is_absolute() {
-        return Err(format!("exec must be an absolute path: {raw_exec:?}"));
+        return Err(invalid(format!(
+            "exec must be an absolute path: {raw_exec:?}"
+        )));
     }
-    let canonical_allowed = fs::canonicalize(allowed_exec_dir).map_err(|err| {
-        format!(
-            "allowed driver directory {} unavailable: {err}",
-            allowed_exec_dir.display()
-        )
-    })?;
-    let allowed_meta = fs::metadata(&canonical_allowed)
-        .map_err(|err| format!("failed to stat allowed driver directory: {err}"))?;
-    if !allowed_meta.is_dir() {
-        return Err("allowed driver prefix is not a directory".to_owned());
-    }
-    if allowed_meta.permissions().mode() & 0o022 != 0 {
-        return Err(
-            "allowed driver directory has insecure group/world write permissions".to_owned(),
-        );
-    }
-
+    let canonical_allowed = checked_driver_directory(allowed_exec_dir)?;
     if exec_path
         .components()
         .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err(format!("exec {raw_exec:?} must not contain '..'"));
+        return Err(invalid(format!("exec {raw_exec:?} must not contain '..'")));
     }
-    let exec_parent = exec_path
-        .parent()
-        .and_then(|p| fs::canonicalize(p).ok())
-        .ok_or_else(|| format!("exec parent directory unavailable: {raw_exec:?}"))?;
+    let Some(parent) = exec_path.parent() else {
+        return Err(invalid(format!(
+            "exec {raw_exec:?} has no parent directory"
+        )));
+    };
+    let exec_parent = fs::canonicalize(parent).map_err(|err| {
+        unavailable(
+            &err,
+            format!("exec parent directory unavailable: {raw_exec:?}"),
+        )
+    })?;
     if !exec_parent.starts_with(&canonical_allowed) {
-        return Err(format!(
+        return Err(invalid(format!(
             "exec {raw_exec:?} must reside under {}",
             canonical_allowed.display()
-        ));
+        )));
     }
 
     let canonical_exec = fs::canonicalize(exec_path)
-        .map_err(|err| format!("exec {raw_exec:?} cannot be resolved: {err}"))?;
+        .map_err(|err| unavailable(&err, format!("exec {raw_exec:?} cannot be resolved: {err}")))?;
     let in_drivers = canonical_exec.starts_with(&canonical_allowed);
     let in_releases = canonical_allowed
         .parent()
@@ -470,24 +557,32 @@ fn resolve_and_verify_exec(
             }
         });
     if !in_drivers && !in_releases {
-        return Err(format!(
+        return Err(invalid(format!(
             "exec {} escapes allowed driver prefix {}",
             canonical_exec.display(),
             canonical_allowed.display()
-        ));
+        )));
     }
 
-    let exec_meta =
-        fs::metadata(&canonical_exec).map_err(|err| format!("failed to stat exec: {err}"))?;
+    let exec_meta = fs::metadata(&canonical_exec)
+        .map_err(|err| unavailable(&err, format!("failed to stat exec: {err}")))?;
     if !exec_meta.is_file() {
-        return Err("exec target is not a regular file".to_owned());
+        return Err((
+            Reason::BinaryUnavailable,
+            "exec target is not a regular file".to_owned(),
+        ));
     }
     let mode = exec_meta.permissions().mode();
     if mode & 0o111 == 0 {
-        return Err("exec target is not executable".to_owned());
+        return Err((
+            Reason::BinaryUnavailable,
+            "exec target is not executable".to_owned(),
+        ));
     }
     if mode & 0o022 != 0 {
-        return Err("exec target has insecure group/world write permissions".to_owned());
+        return Err(invalid(
+            "exec target has insecure group/world write permissions".to_owned(),
+        ));
     }
     Ok((canonical_exec, exec_meta))
 }
@@ -643,6 +738,12 @@ mod tests {
         assert!(!snap.drivers.contains_key("system"));
         assert!(!snap.drivers.contains_key("dup"));
         assert!(snap.diagnostics.len() >= 7);
+        assert_eq!(snap.rejection("noexec"), Some(Reason::BinaryUnavailable));
+        assert_eq!(snap.rejection("oldver"), Some(Reason::Incompatible));
+        assert_eq!(snap.rejection("dup"), Some(Reason::InvalidManifest));
+        assert_eq!(snap.rejection("evil"), Some(Reason::InvalidManifest));
+        assert!(snap.overrides.contains("alpha"));
+        assert!(!snap.overrides.contains("beta"));
 
         let _ = fs::remove_dir_all(&root);
     }

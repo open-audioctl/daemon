@@ -14,7 +14,41 @@ use open_audioctl_contract::{
 
 use super::process::ProcessNotification;
 use super::{Supervisor, SupervisorDelta};
+use crate::recommendations::Reason;
 use fixtures::{setup_razer_fixture, setup_razer_fixture_with_second};
+
+#[tokio::test]
+async fn recommendations_track_replaced_binaries_without_device_path_changes() {
+    let (root, config, _) = setup_razer_fixture("support-errors");
+    let executable = root.join("lib/open-audioctl/drivers/open-audioctl-driver-razer");
+    let (sup, _proc_rx, mut delta_rx) = Supervisor::new(config);
+    assert!(!sup.recommendations().await.ready);
+    fs::remove_file(&executable).expect("remove executable");
+    sup.refresh_all().await;
+    let first = sup.recommendations().await;
+    assert_eq!(first.recommendations[0].reason, Reason::BinaryUnavailable);
+    assert_eq!(first.recommendations[0].device_key, Some(0));
+    let system_id = sup.list_devices().await[0].descriptor.id.clone();
+    while delta_rx.try_recv().is_ok() {}
+
+    fs::write(&executable, "#!/bin/sh\nexit 1\n").expect("broken startup");
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).expect("chmod");
+    sup.refresh_all().await;
+    sup.refresh_all().await;
+    let failed = sup.recommendations().await;
+    assert_eq!(failed.recommendations[0].reason, Reason::LaunchFailed);
+    assert_eq!(failed.revision, first.revision + 1);
+    assert_eq!(sup.list_devices().await[0].descriptor.id, system_id);
+    let mut changes = 0;
+    while let Ok(delta) = delta_rx.try_recv() {
+        if matches!(delta, SupervisorDelta::RecommendationsChanged) {
+            changes += 1;
+        }
+    }
+    assert_eq!(changes, 1);
+    sup.shutdown_all().await;
+    let _ = fs::remove_dir_all(&root);
+}
 
 #[tokio::test]
 async fn deduplicates_composite_usb_device_and_merges_vendor_tws_cache() {
@@ -148,6 +182,10 @@ async fn validates_identity_defers_close_after_job_and_surfaces_degraded_overvie
         .expect("exited timeout")
         .expect("exited notification");
     sup.handle_process_notification(note).await;
+    assert_eq!(
+        sup.recommendations().await.recommendations[0].reason,
+        Reason::DriverCrashed
+    );
 
     let degraded_ov = sup
         .get_overview(&dev_id, "en", Some(":1.2"))
@@ -246,6 +284,10 @@ async fn shuts_down_driver_when_probe_returns_empty_bindings() {
     let (sup, _proc_rx, _delta_rx) = Supervisor::new(config);
     sup.refresh_all().await;
 
+    assert_eq!(
+        sup.recommendations().await.recommendations[0].reason,
+        Reason::ProbeRejected
+    );
     assert!(
         sup.state.read().await.running_drivers.is_empty(),
         "driver returning 0 bindings from probe must not stay alive in running_drivers"
@@ -743,6 +785,10 @@ async fn run_two_device_headless_case(tag: &str, remove_manifest: bool, reverse:
         .generation();
     invoke_job_action(&sup, &first, "start_job").await;
     invoke_job_action(&sup, &second, "start_job").await;
+    assert_eq!(
+        sup.recommendations().await.recommendations[0].reason,
+        Reason::ActiveJob
+    );
 
     if remove_manifest {
         fs::remove_file(&mf_path).expect("remove manifest");
@@ -753,6 +799,10 @@ async fn run_two_device_headless_case(tag: &str, remove_manifest: bool, reverse:
     }
     sup.refresh_all().await;
     let _ = drain_refresh_requests(&mut delta_rx);
+    assert_eq!(
+        sup.recommendations().await.recommendations[0].reason,
+        Reason::ActiveJob
+    );
 
     sup.close_session(&first, Some(":1.1")).await;
     sup.close_session(&second, Some(":1.1")).await;
@@ -798,6 +848,14 @@ async fn run_two_device_headless_case(tag: &str, remove_manifest: bool, reverse:
     );
 
     sup.refresh_all().await;
+    assert_eq!(
+        sup.recommendations().await.recommendations[0].reason,
+        if remove_manifest {
+            Reason::DriverMissing
+        } else {
+            Reason::Ready
+        }
+    );
     if remove_manifest {
         assert!(sup.state.read().await.running_drivers.is_empty());
         assert!(shutdown_marker.exists());

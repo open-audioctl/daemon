@@ -7,6 +7,8 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
+mod session;
+
 const OFFLINE_MOCK_DRIVER: &str = r#"#!/usr/bin/env python3
 import json
 import sys
@@ -106,6 +108,50 @@ fn cli_syntax_errors_exit_2_and_unconfirmed_writes_exit_1() {
         "stderr={}",
         String::from_utf8_lossy(&invoke_no_confirm.stderr)
     );
+}
+
+#[test]
+fn suggest_rejects_unexpected_arguments_before_connecting_to_dbus() {
+    let out = Command::new(env!("CARGO_BIN_EXE_open-audioctl"))
+        .args(["suggest", "--unexpected"])
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .output()
+        .expect("run suggest");
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(out.stdout, b"");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected argument: --unexpected"));
+}
+
+fn assert_driver_suggestion(cli_bin: &str) {
+    let out = Command::new(cli_bin)
+        .arg("suggest")
+        .output()
+        .expect("run suggest");
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).expect("UTF-8 suggestions");
+    assert!(text.contains("razer/hammerhead-v3-hyperspeed"));
+    assert!(text.contains("No driver is registered for this model."));
+
+    let out = Command::new(cli_bin)
+        .args(["suggest", "--json"])
+        .output()
+        .expect("run suggest --json");
+    assert!(out.status.success(), "{out:?}");
+    let snapshot: Value = serde_json::from_slice(&out.stdout).expect("parse suggestions");
+    assert_eq!(snapshot["schemaVersion"], 1);
+    assert_eq!(snapshot["ready"], true);
+    assert_eq!(
+        snapshot["recommendations"],
+        json!([{
+            "driverId": "razer",
+            "modelId": "razer/hammerhead-v3-hyperspeed",
+            "transport": "usb_hid",
+            "role": "dongle",
+            "state": "missing",
+            "reason": "driver_missing"
+        }])
+    );
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("fixture01"));
 }
 
 #[test]
@@ -278,24 +324,11 @@ fn daemon_once_with_fixture_dir_exposes_system_audio_device_without_host_io() {
     let _ = fs::remove_dir_all(&root);
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "sets up isolated PipeWire/candidate fixtures, launches open-audioctld, and verifies list/show/section/refresh CLI commands"
-)]
-#[test]
-fn cli_talks_to_running_daemon_over_dbus_v1() {
+fn on_private_bus(test: &str) -> bool {
     const INNER: &str = "OPEN_AUDIOCTL_CLI_DBUS_INNER";
-    let cli_bin = env!("CARGO_BIN_EXE_open-audioctl");
-    let daemon_bin = PathBuf::from(cli_bin)
-        .parent()
-        .expect("bin dir")
-        .join("open-audioctld");
-    if !daemon_bin.exists() {
-        return;
-    }
-
-    if std::env::var_os(INNER).is_none() {
-        let iso = temp_dir("cli-dbus-xdg");
+    if std::env::var(INNER).as_deref() != Ok(test) {
+        let iso = temp_dir(&test.replace("::", "-"));
+        fs::set_permissions(&iso, fs::Permissions::from_mode(0o700)).unwrap();
         let data_dir = iso.join("data");
         let state_dir = iso.join("state");
         let config_dir = iso.join("config");
@@ -330,11 +363,17 @@ fn cli_talks_to_running_daemon_over_dbus_v1() {
             .args([
                 exe.to_str().expect("utf8 path"),
                 "--exact",
-                "cli_talks_to_running_daemon_over_dbus_v1",
+                test,
                 "--nocapture",
             ])
-            .env(INNER, "1")
+            .env(INNER, test)
             .env("HOME", &iso)
+            .env("XDG_RUNTIME_DIR", &iso)
+            .env("XDG_CACHE_HOME", iso.join("cache"))
+            .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
+            .env("OPEN_AUDIOCTL_MANIFEST_DIRS", iso.join("empty-manifests"))
+            .env_remove("OPEN_AUDIOCTL_PREFIX_MAP")
+            .env_remove("OPEN_AUDIOCTL_PROXY")
             .env("XDG_DATA_HOME", &data_dir)
             .env("XDG_DATA_DIRS", &data_dir)
             .env("XDG_STATE_HOME", &state_dir)
@@ -343,6 +382,23 @@ fn cli_talks_to_running_daemon_over_dbus_v1() {
             .expect("run dbus-run-session");
         let _ = fs::remove_dir_all(&iso);
         assert!(status.success(), "isolated CLI D-Bus test failed");
+        return false;
+    }
+    true
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "sets up isolated PipeWire/candidate fixtures, launches open-audioctld, and verifies list/show/section/refresh CLI commands"
+)]
+#[test]
+fn cli_talks_to_running_daemon_over_dbus_v1() {
+    let cli_bin = env!("CARGO_BIN_EXE_open-audioctl");
+    let daemon_bin = PathBuf::from(cli_bin)
+        .parent()
+        .expect("bin dir")
+        .join("open-audioctld");
+    if !daemon_bin.exists() || !on_private_bus("cli_talks_to_running_daemon_over_dbus_v1") {
         return;
     }
 
@@ -363,6 +419,21 @@ fn cli_talks_to_running_daemon_over_dbus_v1() {
                     "paired": true,
                     "blocked": false,
                     "batteryPercent": 90
+                }
+            },
+            {
+                "endpointId": "usb_hid:1532:0a61:fixture01:if3",
+                "transport": {
+                    "kind": "usb_hid",
+                    "address": "usb:1532:0a61",
+                    "vid": 5426,
+                    "pid": 2657,
+                    "serial": "fixture01",
+                    "sysfsPort": "1-2.1",
+                    "interfaceNumber": 3,
+                    "usagePages": [65280],
+                    "product": "Razer Hammerhead V3 HyperSpeed",
+                    "path": "/dev/null"
                 }
             }
         ]))
@@ -465,6 +536,7 @@ fn cli_talks_to_running_daemon_over_dbus_v1() {
     let refresh_val: Value =
         serde_json::from_slice(&refresh_out.stdout).expect("parse refresh json");
     assert_eq!(refresh_val["refreshed"], true);
+    assert_driver_suggestion(cli_bin);
 
     // Proxy CLI round-trip: read empty, set with credentials (redacted), reject invalid, clear.
     let proxy_empty = Command::new(cli_bin)

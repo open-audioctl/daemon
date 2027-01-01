@@ -915,6 +915,13 @@ fn dbus_v1_full_lifecycle_schema_locales_confirm_and_conflicts() {
         validate_device_snapshot_json(&sys_ov).expect("system device overview valid");
         assert_eq!(sys_ov["device"]["driverId"], "system");
         assert_eq!(sys_ov["metrics"][0]["percent"], 65);
+        let system_notice = sys_ov["notices"]
+            .as_array()
+            .expect("system device notices")
+            .iter()
+            .find(|notice| notice["id"] == "system.no_driver")
+            .expect("system audio controls notice");
+        assert_eq!(system_notice["severity"], "info");
 
         // Multi-client CloseSession: first client closing MUST NOT close hardware session yet.
         let () = dev_a.call("CloseSession", &()).await.expect("close A");

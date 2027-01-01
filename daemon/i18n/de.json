@@ -55,7 +55,7 @@
   "notice.disputed.prefix": "Endpunktkonflikt zwischen Treibern erkannt",
   "notice.disputed.suffix": "Schreibzugriffe bleiben bis zur Behebung des Konflikts deaktiviert.",
   "notice.driver_degraded": "Der Treiber wurde unerwartet beendet. Aktualisieren Sie die Geräteliste, um die Verbindung wiederherzustellen.",
-  "notice.system_only": "Für dieses Gerät ist kein Herstellertreiber installiert. Die Audioeinstellungen des Systems bleiben verfügbar.",
+  "notice.system_only": "Für dieses Gerät sind nur die Audioeinstellungen des Systems verfügbar.",
   "unit.khz": "kHz",
   "unit.hz": "Hz"
 }

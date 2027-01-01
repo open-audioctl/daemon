@@ -2,6 +2,8 @@
 //! and running verified offline driver subcommands (`models`, `mode-dry-run`).
 
 mod format;
+mod session;
+mod suggest;
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -28,6 +30,7 @@ const EXIT_REFUSAL: u8 = 1;
 #[derive(Debug, PartialEq, Eq)]
 enum CliCmd {
     Help,
+    Session,
     List {
         json: bool,
     },
@@ -63,6 +66,9 @@ enum CliCmd {
         json: bool,
     },
     Models {
+        json: bool,
+    },
+    Suggest {
         json: bool,
     },
     ModeDryRun {
@@ -104,10 +110,13 @@ fn parse_cli(raw: &[String]) -> Result<CliCmd, String> {
     let cmd = raw[0].as_str();
     let rest = &raw[1..];
     match cmd {
+        "session" if rest.is_empty() => Ok(CliCmd::Session),
+        "session" => Err("usage: open-audioctl session".to_owned()),
         "list" => parse_flag_only(rest, |json| CliCmd::List { json }),
         "refresh" => parse_flag_only(rest, |json| CliCmd::Refresh { json }),
         "proxy" => parse_proxy(rest),
         "models" => parse_flag_only(rest, |json| CliCmd::Models { json }),
+        "suggest" => parse_flag_only(rest, |json| CliCmd::Suggest { json }),
         "show" => parse_show(rest),
         "section" => parse_section(rest),
         "set" => parse_set(rest),
@@ -334,6 +343,7 @@ fn print_usage() {
     println!(
         "Usage:\n  \
          open-audioctl list [--json]\n  \
+         open-audioctl session\n  \
          open-audioctl show <ID> [--json]\n  \
          open-audioctl section <ID> <SECTION> [--json]\n  \
          open-audioctl set <ID> <CONTROL> <VALUE_JSON> [--confirm] [--json]\n  \
@@ -341,6 +351,7 @@ fn print_usage() {
          open-audioctl refresh [--json]\n  \
          open-audioctl proxy [<URL> | --clear] [--json]\n  \
          open-audioctl models [--json]\n  \
+         open-audioctl suggest [--json]\n  \
          open-audioctl mode-dry-run <DRIVER> [MODEL] <MODE> [LEVEL] [--json]"
     );
 }
@@ -392,11 +403,18 @@ fn main() -> ExitCode {
         }
     };
 
-    match runtime.block_on(run_dbus_command(cmd)) {
-        Ok(output) => {
-            println!("{output}");
-            ExitCode::SUCCESS
-        }
+    let result = if cmd == CliCmd::Session {
+        let result = runtime.block_on(session::run());
+        // A pending Tokio stdin read cannot be cancelled when the bus or output pipe closes.
+        runtime.shutdown_background();
+        result
+    } else {
+        runtime
+            .block_on(run_dbus_command(cmd))
+            .map(|output| println!("{output}"))
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("open-audioctl: {err}");
             ExitCode::from(EXIT_REFUSAL)
@@ -437,6 +455,14 @@ async fn run_dbus_command(cmd: CliCmd) -> Result<String, String> {
     let locale = session_locale();
 
     match cmd {
+        CliCmd::Suggest { json } => {
+            let format = if json {
+                OutputFormat::Json
+            } else {
+                OutputFormat::Human
+            };
+            suggest::run(&conn, format).await
+        }
         CliCmd::Refresh { json } => {
             let mgr = manager_proxy(&conn).await?;
             mgr.call::<_, _, ()>("Refresh", &())
@@ -594,7 +620,9 @@ async fn run_dbus_command(cmd: CliCmd) -> Result<String, String> {
                 },
             )
         }
-        CliCmd::Help | CliCmd::Models { .. } | CliCmd::ModeDryRun { .. } => Ok(String::new()),
+        CliCmd::Help | CliCmd::Session | CliCmd::Models { .. } | CliCmd::ModeDryRun { .. } => {
+            Ok(String::new())
+        }
     }
 }
 

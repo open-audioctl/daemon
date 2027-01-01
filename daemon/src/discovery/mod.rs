@@ -243,14 +243,13 @@ pub fn parse_bluez_managed_objects(objects: &ManagedObjects) -> DiscoverySnapsho
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        // Only Name originates from the remote device. Alias can be set by the user.
         let name = dev
             .get("Name")
             .and_then(|v| <&str>::try_from(v).ok())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .or_else(|| alias.clone())
-            .unwrap_or_else(|| mac.clone());
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
         let modalias = dev
             .get("Modalias")
             .and_then(|v| <&str>::try_from(v).ok())
@@ -455,7 +454,7 @@ fn is_bluez_topology_signal(msg: &zbus::Message) -> bool {
     ) {
         return false;
     }
-    let Ok((changed_iface, changed, _)) =
+    let Ok((changed_iface, changed, invalidated)) =
         msg.body()
             .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
     else {
@@ -464,16 +463,52 @@ fn is_bluez_topology_signal(msg: &zbus::Message) -> bool {
     matches!(
         changed_iface.as_str(),
         "org.bluez.Device1" | "org.bluez.Battery1"
-    ) && (changed.contains_key("Connected")
-        || changed.contains_key("Paired")
-        || changed.contains_key("ServicesResolved")
-        || changed.contains_key("Percentage")
-        || changed.contains_key("Charging"))
+    ) && changed.keys().chain(&invalidated).any(|key| {
+        matches!(
+            key.as_str(),
+            "Connected"
+                | "Blocked"
+                | "Paired"
+                | "ServicesResolved"
+                | "Name"
+                | "Alias"
+                | "UUIDs"
+                | "Modalias"
+                | "Percentage"
+                | "Charging"
+        )
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bluez_alias_cannot_supply_a_missing_hardware_name() {
+        let properties = HashMap::from([
+            (
+                "Address".into(),
+                OwnedValue::from(zbus::zvariant::Str::from("10:20:30:40:50:60")),
+            ),
+            (
+                "Alias".into(),
+                OwnedValue::from(zbus::zvariant::Str::from("Renamed headset")),
+            ),
+            ("Connected".into(), OwnedValue::from(true)),
+        ]);
+        let objects = HashMap::from([(
+            OwnedObjectPath::try_from("/org/bluez/hci0/dev_10_20_30_40_50_60").expect("path"),
+            HashMap::from([("org.bluez.Device1".into(), properties)]),
+        )]);
+        let snapshot = parse_bluez_managed_objects(&objects);
+        let DiscoveredTransport::Bluetooth { name, alias, .. } = &snapshot.candidates[0].transport
+        else {
+            panic!("expected a Bluetooth candidate");
+        };
+        assert_eq!(alias.as_deref(), Some("Renamed headset"));
+        assert_eq!(name, "");
+    }
 
     #[test]
     fn parses_bluez_objects_and_tws_batteries() {

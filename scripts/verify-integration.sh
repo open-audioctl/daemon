@@ -32,10 +32,16 @@ assert_objmgr_signal() {
   python3 "$INTEGRATION_DIR/signals.py" assert "$OBJMGR_LOG" "$1" "$2"
 }
 
+check_recommendations() {
+  python3 "$INTEGRATION_DIR/recommendations.py" "$CLI_BIN" "$SANDBOX_FIXTURES" "$@"
+}
+
 prepare_sandbox
 
-echo "==> [1/11] Introspecting Manager1 + ObjectManager XML with zero drivers installed"
+echo "==> [1/11] Introspecting Manager1 + Recommendations1 + ObjectManager XML with zero drivers installed"
 verify_dbus_xml_interface "/io/github/open_audioctl" "$CONTRACT_DBUS_DIR/io.github.open_audioctl.Manager1.xml" 1
+verify_dbus_xml_interface "/io/github/open_audioctl" "$CONTRACT_DBUS_DIR/io.github.open_audioctl.Recommendations1.xml"
+check_recommendations missing
 
 # Verify host /usr/share and /usr/local/share manifests were NOT scanned.
 INSTALLED_ZERO=$(busctl --user get-property io.github.open_audioctl.Daemon /io/github/open_audioctl io.github.open_audioctl.Manager1 InstalledDrivers --json=short)
@@ -127,6 +133,7 @@ PY
 )
 assert_objmgr_signal "InterfacesAdded" "$SONY_PATH"
 verify_dbus_xml_interface "$SONY_PATH" "$CONTRACT_DBUS_DIR/io.github.open_audioctl.Device1.xml" 0
+check_recommendations sony
 
 # Verify SetProxy restarts running Sony driver with OPEN_AUDIOCTL_PROXY in environ (never argv),
 # and --clear restarts it with OPEN_AUDIOCTL_PROXY removed.
@@ -246,6 +253,7 @@ install_driver_into_sandbox "open-audioctl-driver-technics" "technics"
 install_driver_into_sandbox "open-audioctl-driver-razer" "razer"
 install_driver_into_sandbox "open-audioctl-driver-soundcore" "soundcore"
 "$CLI_BIN" refresh --json >/dev/null
+check_recommendations all
 
 LIST_ALL=$("$CLI_BIN" list --json)
 read -r TECH_ID RAZER_ID <<<"$(python3 - "$LIST_ALL" <<'PY'
@@ -322,6 +330,7 @@ PY
 remove_driver_from_sandbox "sony"
 "$CLI_BIN" refresh --json >/dev/null
 assert_objmgr_signal "InterfacesRemoved" "$SONY_PATH"
+check_recommendations removed
 kill "$OBJMGR_PID" 2>/dev/null || true
 wait "$OBJMGR_PID" 2>/dev/null || true
 OBJMGR_PID=""
@@ -351,6 +360,7 @@ EOF
 
 "$CLI_BIN" refresh --json >/dev/null
 python3 "$INTEGRATION_DIR/conflict.py" "$SONY_PATH"
+check_recommendations conflict
 
 rm -f "$DRV_MANIFEST_DIR/rival.toml" "$DRV_BIN_DIR/open-audioctl-driver-rival"
 "$CLI_BIN" refresh --json >/dev/null
@@ -361,6 +371,7 @@ assert json.loads(sys.argv[1])["data"] is True
 PY
 
 echo "==> [6/11] Testing invalid manifest rejection and broken driver fault isolation"
+check_recommendations transitions "$SONY_PATH" "$DRV_BIN_DIR" "$DRV_MANIFEST_DIR" "$SANDBOX/vendor-manifests"
 cat > "$DRV_MANIFEST_DIR/bad-system.toml" <<'EOF'
 schema_version = 1
 driver_id = "system"
@@ -415,9 +426,11 @@ TECH_CHILD_PID=$(pgrep -P "$DAEMON_PID" -f 'open-audioctl-driver-technics' | hea
 kill -9 "$TECH_CHILD_PID"
 
 python3 "$INTEGRATION_DIR/crash.py" "$TECH_PATH" "$SONY_PATH"
+check_recommendations crashed
 
 "$CLI_BIN" refresh --json >/dev/null
 kill -0 "$DAEMON_PID"
+check_recommendations all
 TECH_RECOVERED=$("$CLI_BIN" show "$TECH_ID" --json)
 python3 - "$TECH_RECOVERED" <<'PY'
 import json, sys

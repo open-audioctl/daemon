@@ -137,10 +137,12 @@ impl DriverProcess {
         }
 
         let mut child = cmd.spawn().map_err(|err| {
-            ContractError::new(
-                ContractErrorCode::TransportError,
-                format!("failed to spawn driver {driver_id}: {err}"),
-            )
+            let code = if err.kind() == std::io::ErrorKind::PermissionDenied {
+                ContractErrorCode::ReadOnly
+            } else {
+                ContractErrorCode::TransportError
+            };
+            ContractError::new(code, format!("failed to spawn driver {driver_id}: {err}"))
         })?;
 
         let stdin = child.stdin.take().ok_or_else(|| {

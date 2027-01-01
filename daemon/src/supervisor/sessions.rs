@@ -66,17 +66,17 @@ impl Supervisor {
             return;
         }
 
-        let (deferred_refresh, close_proc) = {
+        let (deferred_refresh, close_proc, recommendations_changed) = {
             let mut st = self.state.write().await;
             if has_running {
-                st.active_jobs.insert(device_id.to_owned());
+                let started = st.active_jobs.insert(device_id.to_owned());
                 if let Some(sec) = section_id {
                     st.active_job_sections
                         .insert(device_id.to_owned(), sec.to_owned());
                 }
-                (false, None)
+                (false, None, started && st.update_recommendations())
             } else {
-                st.active_jobs.remove(device_id);
+                let finished = st.active_jobs.remove(device_id);
                 st.active_job_sections.remove(device_id);
                 let proc_to_close = if st.close_after_job.remove(device_id)
                     && st.open_clients.get(device_id).is_none_or(HashSet::is_empty)
@@ -108,10 +108,16 @@ impl Supervisor {
                 } else {
                     false
                 };
-                (refresh, proc_to_close)
+                // A held change must be reconciled before the old driver can be called ready.
+                let changed = finished && !refresh && st.update_recommendations();
+                (refresh, proc_to_close, changed)
             }
         };
 
+        if recommendations_changed {
+            self.emit_delta(SupervisorDelta::RecommendationsChanged)
+                .await;
+        }
         if let Some(proc) = close_proc
             && let Err(err) = proc
                 .call(

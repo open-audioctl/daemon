@@ -7,6 +7,7 @@ pub mod process;
 mod reconcile;
 mod rpc;
 mod sessions;
+mod support;
 #[cfg(test)]
 mod tests;
 mod tws_merge;
@@ -25,6 +26,7 @@ use tokio::sync::{Mutex, RwLock, mpsc, oneshot};
 use crate::audio::{AudioCommandRunner, AudioRouteTracker, AudioState, CoalescedAudioCache};
 use crate::discovery::{DiscoveryMode, DiscoverySnapshot};
 use crate::proxy::redact_proxy_url;
+use crate::recommendations::Snapshot;
 use crate::registry::{InstalledDriver, ManifestRegistry, RegistrySnapshot};
 use crate::tws_cache::TwsBatteryCache;
 use events::EventCoalescer;
@@ -38,6 +40,8 @@ const SYSTEM_PREFIX: &str = "system.";
 pub enum SupervisorDelta {
     /// Installed driver list changed.
     DriversReloaded(Vec<String>),
+    /// A completed recommendation snapshot has a new revision.
+    RecommendationsChanged,
     /// Active device roster changed (added, removed, or descriptor/state updated).
     DevicesChanged(Option<oneshot::Sender<()>>),
     /// Overview invalidated for `device_id` with new `revision`.
@@ -87,6 +91,8 @@ pub struct ManagedDeviceInfo {
 }
 
 pub(super) struct RunningDriver {
+    // A replacement cannot invalidate the previous generation's published devices.
+    pub(super) published: bool,
     pub(super) installed: InstalledDriver,
     pub(super) proxy: Option<String>,
     pub(super) process: Arc<DriverProcess>,
@@ -141,6 +147,8 @@ pub(super) struct ManagedDeviceState {
 
 pub(super) struct InnerState {
     pub(super) registry_snap: RegistrySnapshot,
+    recommendations: Snapshot,
+    support: Vec<support::Decision>,
     pub(super) discovery: DiscoverySnapshot,
     pub(super) running_drivers: BTreeMap<String, RunningDriver>,
     pub(super) devices: BTreeMap<String, ManagedDeviceState>,
@@ -230,6 +238,8 @@ impl Supervisor {
             refresh_lock: Mutex::new(()),
             state: Arc::new(RwLock::new(InnerState {
                 registry_snap: RegistrySnapshot::default(),
+                recommendations: Snapshot::default(),
+                support: Vec::new(),
                 discovery: DiscoverySnapshot::default(),
                 running_drivers: BTreeMap::new(),
                 devices: BTreeMap::new(),
@@ -276,6 +286,11 @@ impl Supervisor {
             .keys()
             .cloned()
             .collect()
+    }
+
+    /// Return the last completed reconciliation, including job and process transitions.
+    pub(crate) async fn recommendations(&self) -> Snapshot {
+        self.state.read().await.recommendations.clone()
     }
 
     /// Return all active managed devices (sorted by device ID).

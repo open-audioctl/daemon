@@ -233,7 +233,7 @@ pub fn build_system_device_descriptor(
             let label = alias
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
-                .unwrap_or(name)
+                .unwrap_or(if name.is_empty() { address } else { name })
                 .to_owned();
             (
                 format!("system:{}", candidate.endpoint_id),

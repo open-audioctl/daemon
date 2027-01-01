@@ -91,6 +91,25 @@ impl Manager1 {
     ) -> zbus::Result<()>;
 }
 
+struct Recommendations1 {
+    supervisor: Arc<Supervisor>,
+}
+
+#[interface(name = "io.github.open_audioctl.Recommendations1")]
+impl Recommendations1 {
+    async fn get_recommendations(&self) -> Result<String, DaemonDbusError> {
+        serde_json::to_string(&self.supervisor.recommendations().await).map_err(|err| {
+            DaemonDbusError::new(
+                ContractErrorCode::InternalError,
+                format!("failed serializing recommendations: {err}"),
+            )
+        })
+    }
+
+    #[zbus(signal)]
+    async fn recommendations_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+}
+
 /// `io.github.open_audioctl.Device1` D-Bus interface hosted at `/io/github/open_audioctl/devices/d<hex>`.
 pub struct Device1 {
     device_id: String,
@@ -356,7 +375,12 @@ pub async fn register_root_interfaces(
 ) -> zbus::Result<()> {
     let server = conn.object_server();
     server.at(DBUS_ROOT_PATH, ObjectManager).await?;
-    server.at(DBUS_ROOT_PATH, Manager1::new(supervisor)).await?;
+    server
+        .at(DBUS_ROOT_PATH, Manager1::new(Arc::clone(&supervisor)))
+        .await?;
+    server
+        .at(DBUS_ROOT_PATH, Recommendations1 { supervisor })
+        .await?;
     Ok(())
 }
 
@@ -440,6 +464,16 @@ impl DbusSynchronizer {
     pub async fn apply_delta(&mut self, delta: SupervisorDelta) {
         let server = self.conn.object_server();
         match delta {
+            SupervisorDelta::RecommendationsChanged => {
+                if let Ok(iface) = server
+                    .interface::<_, Recommendations1>(DBUS_ROOT_PATH)
+                    .await
+                    && let Err(err) =
+                        Recommendations1::recommendations_changed(iface.signal_emitter()).await
+                {
+                    eprintln!("open-audioctld: failed emitting RecommendationsChanged: {err}");
+                }
+            }
             SupervisorDelta::DriversReloaded(driver_ids) => {
                 if let Ok(mgr_ref) = server.interface::<_, Manager1>(DBUS_ROOT_PATH).await {
                     let emitter = mgr_ref.signal_emitter();
