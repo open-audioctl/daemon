@@ -268,6 +268,47 @@ async fn coalesces_rapid_driver_events_and_diffs_audio_refresh() {
 }
 
 #[tokio::test]
+async fn paired_bluetooth_device_does_not_restart_driver_until_reconnected() {
+    let (root, config, _) = setup_razer_fixture("paired-offline");
+    let manifest = root.join("share/open-audioctl/drivers/razer.toml");
+    let mut rules = fs::read_to_string(&manifest).expect("read manifest");
+    rules.push_str("[[match]]\ntransport = \"bluetooth\"\nname_prefixes = [\"Razer\"]\n");
+    fs::write(manifest, rules).expect("add Bluetooth match rule");
+    let (sup, _proc_rx, _delta_rx) = Supervisor::new(config);
+    sup.refresh_all().await;
+    assert_eq!(sup.list_devices().await[0].descriptor.driver_id, "razer");
+
+    let set_connected = |connected: bool| {
+        let devices = serde_json::json!([{
+            "endpointId": "bt:AA:BB:CC:DD:EE:FF",
+            "transport": {
+                "kind": "bluetooth", "address": "AA:BB:CC:DD:EE:FF",
+                "name": "Razer Hammerhead V3 HyperSpeed",
+                "connected": connected, "paired": true, "blocked": false
+            }
+        }]);
+        fs::write(root.join("fixtures/candidates.json"), devices.to_string()).expect("discovery");
+    };
+    set_connected(false);
+    sup.refresh_all().await;
+    assert_eq!(sup.list_devices().await, []);
+    let marker = root.join("shutdown.txt");
+    fs::remove_file(&marker).expect("idle driver shut down");
+    sup.refresh_all().await;
+    assert!(!marker.exists(), "offline pairing restarted the driver");
+
+    // The USB-only fixture driver should probe the reconnected endpoint and decline it.
+    set_connected(true);
+    sup.refresh_all().await;
+    assert!(
+        marker.exists(),
+        "reconnected endpoint did not trigger probe"
+    );
+    sup.shutdown_all().await;
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
 async fn shuts_down_driver_when_probe_returns_empty_bindings() {
     let (root, config, _close_marker) = setup_razer_fixture("h1-empty-probe");
     let wrapper = root.join("lib/open-audioctl/drivers/open-audioctl-driver-razer");

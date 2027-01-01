@@ -297,7 +297,7 @@ pub(super) fn physical_device_keys(candidate: &DiscoveredDevice) -> Vec<Physical
     }
 }
 
-fn candidate_is_connected(candidate: &DiscoveredDevice) -> bool {
+pub(super) fn candidate_is_connected(candidate: &DiscoveredDevice) -> bool {
     match &candidate.transport {
         DiscoveredTransport::Bluetooth { connected, .. } => *connected,
         _ => true,

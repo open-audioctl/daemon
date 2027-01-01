@@ -106,7 +106,6 @@ impl Supervisor {
                 generation,
                 reason,
             } => {
-                eprintln!("open-audioctld: driver {driver_id} exited (gen {generation}): {reason}");
                 let mut affected_devices = Vec::new();
                 let mut had_pending_restart = false;
                 let mut recommendations_changed = false;
@@ -117,6 +116,9 @@ impl Supervisor {
                         .get(&driver_id)
                         .is_some_and(|r| r.published && r.process.generation() == generation)
                     {
+                        eprintln!(
+                            "open-audioctld: driver {driver_id} exited (gen {generation}): {reason}"
+                        );
                         st.running_drivers.remove(&driver_id);
                         let had_upgrade = st.pending_upgrades.remove(&driver_id).is_some();
                         let had_proxy = st.pending_proxy_restarts.remove(&driver_id);

@@ -10,7 +10,7 @@ use crate::discovery::{DiscoveryMode, scan_discovery};
 use crate::proxy::{self, parse_proxy_setting, redact_proxy_url, save_proxy_to_file};
 
 use super::process::DriverProcess;
-use super::reconcile::ProbeResults;
+use super::reconcile::{ProbeResults, candidate_is_connected};
 use super::{RunningDriver, Supervisor, SupervisorDelta};
 
 impl Supervisor {
@@ -159,7 +159,9 @@ impl Supervisor {
                 .cloned()
                 .collect();
 
-            if matched.is_empty() {
+            // BlueZ retains paired devices after power-off. Keep them available to mixed
+            // endpoint probes, but only run a driver while at least one endpoint is live.
+            if !matched.iter().any(candidate_is_connected) {
                 if let Some(proc) = self.state.write().await.take_idle_driver(driver_id) {
                     idle_to_shutdown.push(proc);
                 }

@@ -27,8 +27,8 @@ open-audioctl show DEVICE_ID --json
 Download the amd64 base package for Debian 13, Ubuntu 24.04 or Ubuntu 26.04 from [GitHub Releases](https://github.com/open-audioctl/daemon/releases/latest).
 
 ```bash
-curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.2.0/open-audioctl_1.2.0-1_amd64.deb
-sudo apt install ./open-audioctl_1.2.0-1_amd64.deb
+curl -fLO https://github.com/open-audioctl/daemon/releases/download/v1.2.1/open-audioctl_1.2.1-1_amd64.deb
+sudo apt install ./open-audioctl_1.2.1-1_amd64.deb
 open-audioctl suggest --json
 ```
 
