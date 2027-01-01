@@ -136,7 +136,16 @@ impl DriverProcess {
             }
         }
 
-        let mut child = cmd.spawn().map_err(|err| {
+        // The manifest watcher can observe a new package while pacman still
+        // holds its executable open for writing. Only ETXTBSY merits a retry.
+        let spawn = match cmd.spawn() {
+            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                cmd.spawn()
+            }
+            result => result,
+        };
+        let mut child = spawn.map_err(|err| {
             let code = if err.kind() == std::io::ErrorKind::PermissionDenied {
                 ContractErrorCode::ReadOnly
             } else {

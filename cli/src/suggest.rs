@@ -86,10 +86,10 @@ fn call_error(err: &Error) -> String {
         match name.as_str() {
             "org.freedesktop.DBus.Error.UnknownMethod"
             | "org.freedesktop.DBus.Error.UnknownInterface" => {
-                return "the running daemon does not support driver recommendations; update the base package".to_owned();
+                return "the running daemon does not support driver recommendations. Update the base package if needed and sign in again after active jobs finish.".to_owned();
             }
             "org.freedesktop.DBus.Error.ServiceUnknown" => {
-                return "the daemon is not available on the session bus; check the base package and its D-Bus service registration".to_owned();
+                return "the daemon is not available on the session bus. Check the base package and its D-Bus service registration.".to_owned();
             }
             _ => {}
         }

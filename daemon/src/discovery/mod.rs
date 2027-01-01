@@ -314,26 +314,21 @@ fn extract_manufacturer_company_ids(value: &OwnedValue) -> Vec<u16> {
 }
 
 async fn discover_bluez_live() -> DiscoverySnapshot {
-    let Ok(conn) = zbus::Connection::system().await else {
-        return DiscoverySnapshot::default();
-    };
-    let Ok(proxy) = zbus::Proxy::new(
-        &conn,
-        "org.bluez",
-        "/",
-        "org.freedesktop.DBus.ObjectManager",
-    )
-    .await
-    else {
-        return DiscoverySnapshot::default();
-    };
-    let Ok(objects) = proxy
-        .call::<_, _, ManagedObjects>("GetManagedObjects", &())
-        .await
+    // BlueZ is optional. Calling the well-known name can wait for the full
+    // activation timeout when the host has no Bluetooth adapter.
+    let Ok(Ok(objects)) = tokio::time::timeout(Duration::from_secs(1), bluez_objects()).await
     else {
         return DiscoverySnapshot::default();
     };
     parse_bluez_managed_objects(&objects)
+}
+
+async fn bluez_objects() -> zbus::Result<ManagedObjects> {
+    let conn = zbus::Connection::system().await?;
+    let bus = zbus::fdo::DBusProxy::new(&conn).await?;
+    let owner = bus.get_name_owner("org.bluez".try_into()?).await?;
+    let proxy = zbus::Proxy::new(&conn, owner, "/", "org.freedesktop.DBus.ObjectManager").await?;
+    proxy.call("GetManagedObjects", &()).await
 }
 
 /// Spawn a background system-bus watcher listening for `BlueZ` signals (debounced 180 ms)
@@ -349,6 +344,13 @@ pub fn spawn_system_bus_watcher(tx: mpsc::Sender<DiscoveryEvent>) -> tokio::task
         };
 
         let rules = [
+            MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .sender("org.freedesktop.DBus")
+                .and_then(|b| b.interface("org.freedesktop.DBus"))
+                .and_then(|b| b.member("NameOwnerChanged"))
+                .and_then(|b| b.arg(0, "org.bluez"))
+                .map(zbus::match_rule::Builder::build),
             MatchRule::builder()
                 .msg_type(zbus::message::Type::Signal)
                 .sender("org.bluez")
@@ -436,6 +438,12 @@ fn is_bluez_topology_signal(msg: &zbus::Message) -> bool {
     let hdr = msg.header();
     let iface = hdr.interface().map(zbus::names::InterfaceName::as_str);
     let member = hdr.member().map(zbus::names::MemberName::as_str);
+    if iface == Some("org.freedesktop.DBus") && member == Some("NameOwnerChanged") {
+        return msg
+            .body()
+            .deserialize::<(&str, &str, &str)>()
+            .is_ok_and(|(name, _, _)| name == "org.bluez");
+    }
     if matches!(
         (iface, member),
         (
