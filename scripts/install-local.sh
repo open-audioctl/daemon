@@ -43,6 +43,7 @@ PROD_PACKAGES=(
   "open-audioctl-driver-technics"
   "open-audioctl-driver-razer"
   "open-audioctl-driver-soundcore"
+  "open-audioctl-driver-fifine"
   "open-audioctl-plasma"
 )
 

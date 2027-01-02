@@ -1,7 +1,7 @@
 # Maintainer: open-audioctl contributors
 
 pkgname=open-audioctl
-pkgver=1.2.1
+pkgver=1.2.2
 pkgrel=1
 pkgdesc='Vendor-agnostic audio device control daemon and CLI'
 arch=('x86_64')
@@ -15,6 +15,7 @@ optdepends=(
   'open-audioctl-driver-technics: Technics audio device driver'
   'open-audioctl-driver-razer: Razer audio device driver'
   'open-audioctl-driver-soundcore: Soundcore audio device driver'
+  'open-audioctl-driver-fifine: FIFINE microphone and boom arm driver'
 )
 source=("${pkgname}-${pkgver}.tar.gz")
 sha256sums=('SKIP')

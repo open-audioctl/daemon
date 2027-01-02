@@ -63,6 +63,13 @@ enum Rule<'a> {
         vid: u16,
         pid: u16,
         interface_number: Option<u8>,
+        usage_page: Option<u16>,
+    },
+    UsbControl {
+        role: &'a str,
+        vid: u16,
+        pid: u16,
+        interface_number: Option<u8>,
     },
 }
 
@@ -159,8 +166,33 @@ impl Rule<'static> {
                     vid,
                     pid,
                     interface_number,
+                    usage_page,
                 },
                 DiscoveredTransport::UsbHid {
+                    vid: vendor,
+                    pid: product,
+                    interface_number: actual_interface,
+                    sysfs_port,
+                    usage_pages,
+                    ..
+                },
+            ) if vid == vendor
+                && pid == product
+                && (interface_number.is_none() || interface_number == actual_interface)
+                && usage_page
+                    .is_none_or(|page| usage_pages.is_empty() || usage_pages.contains(&page))
+                && nonempty(sysfs_port.as_deref()).is_some() =>
+            {
+                Some(("usb_hid", role))
+            }
+            (
+                Self::UsbControl {
+                    role,
+                    vid,
+                    pid,
+                    interface_number,
+                },
+                DiscoveredTransport::UsbControl {
                     vid: vendor,
                     pid: product,
                     interface_number: actual_interface,
@@ -172,7 +204,7 @@ impl Rule<'static> {
                 && (interface_number.is_none() || interface_number == actual_interface)
                 && nonempty(sysfs_port.as_deref()).is_some() =>
             {
-                Some(("usb_hid", role))
+                Some(("usb_control", role))
             }
             _ => None,
         }
@@ -219,10 +251,12 @@ enum PhysicalEndpoint<'a> {
 
 fn physical_endpoint(candidate: &DiscoveredDevice) -> PhysicalEndpoint<'_> {
     match &candidate.transport {
-        DiscoveredTransport::UsbHid { sysfs_port, .. } => nonempty(sysfs_port.as_deref()).map_or(
-            PhysicalEndpoint::EndpointId(&candidate.endpoint_id),
-            PhysicalEndpoint::UsbPort,
-        ),
+        DiscoveredTransport::UsbHid { sysfs_port, .. }
+        | DiscoveredTransport::UsbControl { sysfs_port, .. } => nonempty(sysfs_port.as_deref())
+            .map_or(
+                PhysicalEndpoint::EndpointId(&candidate.endpoint_id),
+                PhysicalEndpoint::UsbPort,
+            ),
         DiscoveredTransport::Bluetooth { address, .. } if !address.trim().is_empty() => {
             let address = address.trim();
             let address = if address.bytes().any(|byte| byte.is_ascii_lowercase()) {
@@ -238,14 +272,14 @@ fn physical_endpoint(candidate: &DiscoveredDevice) -> PhysicalEndpoint<'_> {
 
 fn preference(candidate: &DiscoveredDevice, matched: Match) -> (bool, &'static str, &str) {
     (
-        matched.role != "dongle",
+        matched.role != "dongle" && matched.role != "accessory",
         matched.model_id,
         &candidate.endpoint_id,
     )
 }
 
 /// Select one endpoint per driver after discarding ambiguous physical devices.
-/// Results are sorted by model ID, with a dongle preferred over a headset for the same driver.
+/// Results are sorted by model ID, with a dongle or accessory preferred for the same driver.
 pub(crate) fn recommend(candidates: &[DiscoveredDevice]) -> Vec<(&DiscoveredDevice, Match)> {
     let mut physical: BTreeMap<_, Option<(&DiscoveredDevice, Match)>> = BTreeMap::new();
     for candidate in candidates {

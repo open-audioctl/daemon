@@ -288,9 +288,10 @@ build_rust_package "driver-sony" "open-audioctl-driver-sony" "$(read_rust_pkgver
 build_rust_package "driver-technics" "open-audioctl-driver-technics" "$(read_rust_pkgver driver-technics)" 1
 build_rust_package "driver-razer" "open-audioctl-driver-razer" "$(read_rust_pkgver driver-razer)" 1
 build_rust_package "driver-soundcore" "open-audioctl-driver-soundcore" "$(read_rust_pkgver driver-soundcore)" 1
+build_rust_package "driver-fifine" "open-audioctl-driver-fifine" "$(read_rust_pkgver driver-fifine)" 1
 build_rust_package "driver-template" "open-audioctl-driver-example" "$(read_rust_pkgver driver-template)" 1
 build_widget_package plasma
 build_widget_package omarchy
 
-echo "==> All 8 package directories prepared in $OUT_DIR"
+echo "==> All 9 package directories prepared in $OUT_DIR"
 ls -1 "$OUT_DIR"

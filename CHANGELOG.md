@@ -2,6 +2,11 @@
 
 This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.2] - 2027-01-02
+
+### Added
+- Recommend FIFINE AM8 microphone controls and BM66PRO lighting from verified USB evidence, including standalone client discovery.
+
 ## [1.2.1] - 2027-01-01
 
 ### Fixed

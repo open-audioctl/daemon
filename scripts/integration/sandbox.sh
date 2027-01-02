@@ -69,6 +69,7 @@ prepare_sandbox() {
     open-audioctl-driver-technics \
     open-audioctl-driver-razer \
     open-audioctl-driver-soundcore \
+    open-audioctl-driver-fifine \
     open-audioctl-driver-example; do
     archive=$(find "$PKG_OUT/$pkg" -maxdepth 1 -type f -name "${pkg}-*.pkg.tar.*" ! -name '*.sig' | sort | tail -n 1)
     if [[ -z "$archive" ]]; then
